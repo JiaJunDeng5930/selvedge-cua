@@ -11,7 +11,7 @@ use selvedge_macos_screen::{self as screen, TimedFrame};
 use selvedge_script_server::{Operation, OperationError, Response};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{num::NonZeroU32, path::PathBuf, time::Duration};
+use std::{future::Future, num::NonZeroU32, path::PathBuf, time::Duration};
 use tokio::{
     sync::{Mutex, oneshot},
     task::spawn_blocking,
@@ -59,26 +59,15 @@ impl Desktop {
                     WindowRestoreAttempt::Done(observed) => return Ok(observed.into_result()),
                     WindowRestoreAttempt::Requested(restoration) => restoration,
                 };
-                let deadline = Instant::now() + WINDOW_RESTORE_TIMEOUT;
-                loop {
-                    permission.check().await?;
+                wait_for_window_restore(&cancel, || {
                     let cancellation = cancel.clone();
-                    let observed =
+                    async move {
+                        permission.check().await?;
                         blocking(move || restoration.observe(move || cancellation.is_cancelled()))
-                            .await?;
-                    if !matches!(observed, WindowRestoreObservation::Pending(_)) {
-                        return Ok(observed.into_result());
+                            .await
                     }
-                    let now = Instant::now();
-                    if now >= deadline {
-                        return Ok(observed.into_result());
-                    }
-                    tokio::select! {
-                        biased;
-                        _ = cancel.cancelled() => return Err("Window restoration wait was cancelled".into()),
-                        _ = sleep_until((now + WINDOW_RESTORE_INTERVAL).min(deadline)) => {}
-                    }
-                }
+                })
+                .await
             })
             .await
     }
@@ -515,3 +504,28 @@ async fn blocking<T: Send + 'static>(
         .await
         .map_err(|error| format!("Desktop worker failed: {error}"))?
 }
+
+async fn wait_for_window_restore<F>(
+    cancel: &CancellationToken,
+    mut observe: impl FnMut() -> F,
+) -> Result<Value, String>
+where
+    F: Future<Output = Result<WindowRestoreObservation, String>>,
+{
+    let deadline = Instant::now() + WINDOW_RESTORE_TIMEOUT;
+    loop {
+        let observed = observe().await?;
+        let now = Instant::now();
+        if !matches!(observed, WindowRestoreObservation::Pending(_)) || now >= deadline {
+            return Ok(observed.into_result());
+        }
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err("Window restoration wait was cancelled".into()),
+            _ = sleep_until((now + WINDOW_RESTORE_INTERVAL).min(deadline)) => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod window_restore_tests;

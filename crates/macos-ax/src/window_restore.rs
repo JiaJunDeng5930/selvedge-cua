@@ -3,8 +3,8 @@ use selvedge_rules::accessibility;
 use serde_json::{Value, json};
 
 use crate::{
-    ExactWindow, InputProcess, WindowInfo, WindowInput, exact_window, input_process, native,
-    running_application, submit,
+    Element, ExactWindow, InputProcess, WindowInfo, WindowInput, exact_window, input_process,
+    native, running_application, submit,
 };
 
 pub enum WindowRestoreAttempt {
@@ -37,6 +37,22 @@ pub struct WindowRestoration {
     owner: InputProcess,
 }
 
+enum WindowRestoreAction {
+    Report(WindowRestoreObservation),
+    Request(Option<Element>),
+}
+
+fn window_restore_action(window_id: u32, observed: Option<ExactWindow>) -> WindowRestoreAction {
+    let ready = observed
+        .as_ref()
+        .is_some_and(|window| matches!(window.input, WindowInput::Ready { .. }));
+    if accessibility::request_window_restore(observed.is_some(), ready) {
+        WindowRestoreAction::Request(observed.and_then(|window| window.element))
+    } else {
+        WindowRestoreAction::Report(observation(window_id, observed))
+    }
+}
+
 pub fn request_window_restore(
     window_id: u32,
     cancelled: impl Fn() -> bool + Send + 'static,
@@ -51,13 +67,12 @@ pub fn request_window_restore(
         };
         let owner = input_process(window.pid)?;
         let restoration = WindowRestoration { window_id, owner };
-        let observed = restoration.inspect()?;
-        let ready = observed
-            .as_ref()
-            .is_some_and(|window| matches!(window.input, WindowInput::Ready { .. }));
-        if !accessibility::request_window_restore(observed.is_some(), ready) {
-            return Ok(WindowRestoreAttempt::Done(observation(window_id, observed)));
-        }
+        let element = match window_restore_action(window_id, restoration.inspect()?) {
+            WindowRestoreAction::Report(observed) => {
+                return Ok(WindowRestoreAttempt::Done(observed));
+            }
+            WindowRestoreAction::Request(element) => element,
+        };
 
         let application = running_application(owner.pid())?;
         if cancelled() {
@@ -68,9 +83,8 @@ pub fn request_window_restore(
         }
         // Geometry may disagree while Stage Manager shows a thumbnail. In
         // that case activate the verified owner without choosing an AX sibling.
-        let unminimized = observed
-            .as_ref()
-            .and_then(|window| window.element.as_deref())
+        let unminimized = element
+            .as_deref()
             .map(native::unminimize_window)
             .transpose()
             .map_err(|error| error.to_string())?
@@ -164,4 +178,49 @@ fn unavailable(window_id: u32) -> WindowRestoreObservation {
         "windowId": window_id,
         "windowInput": WindowInput::Unavailable { window_id },
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ready_background_window_is_reported_without_requesting_activation() {
+        let observed = ExactWindow {
+            element: None,
+            input: WindowInput::Ready { window_id: 7 },
+            diagnostics: None,
+        };
+        let WindowRestoreAction::Report(result) = window_restore_action(7, Some(observed)) else {
+            panic!("a ready window would request activation");
+        };
+        assert_eq!(
+            result.into_result(),
+            json!({"status":"ready","windowId":7,"windowInput":{"status":"ready","windowId":7}})
+        );
+    }
+
+    #[test]
+    fn mismatched_window_can_request_activation_without_guessing_an_ax_element() {
+        let observed = ExactWindow {
+            element: None,
+            input: WindowInput::Unmatched,
+            diagnostics: Some(json!({"reason":"geometryMismatch"})),
+        };
+        assert!(matches!(
+            window_restore_action(7, Some(observed)),
+            WindowRestoreAction::Request(None)
+        ));
+    }
+
+    #[test]
+    fn lost_original_window_is_reported_without_requesting_activation() {
+        let WindowRestoreAction::Report(result) = window_restore_action(7, None) else {
+            panic!("a lost window would request activation");
+        };
+        assert_eq!(
+            result.into_result(),
+            json!({"status":"unavailable","windowId":7,"windowInput":{"status":"unavailable","windowId":7}})
+        );
+    }
 }

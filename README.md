@@ -198,6 +198,10 @@ python3 tests/acceptance.py \
   --desktop --concurrent-capture
 ```
 
+Window recovery decisions and conditional UI waits are covered by
+`cargo test --workspace --locked` using simulated desktop observations.
+These tests open no windows and never request foreground activation.
+
 The desktop acceptance opens an AppKit fixture in the active, unlocked
 desktop. It drives the fixture through MCP stdio and checks app discovery,
 menu bars, selection, plain and HTML paste, screenshots, a continuous drag
