@@ -92,12 +92,13 @@ def protocol(client):
     assert "`maxNodes` is an integer from 1 to 500" in description
     assert "`position` is `{x,y}` and `size` is `{width,height}`" in description
     assert all(f"`desktop.{method}(" in description for method in (
-        "listApps", "launchApp", "readMenuBar", "selectText", "paste",
+        "listApps", "launchApp", "restoreWindow", "readMenuBar", "selectText", "paste",
     ))
+    assert "`waitForUI(" in description
     result, _ = client.run(
         """
         const methods = [observeScreen, listWindows, readUI, pointer, keyboard, scroll, insertText, performUIAction,
-                         startListening, readTranscript];
+                         startListening, readTranscript, waitForUI];
         const receipts = await Promise.all([
             pointer({position: t => {throw new Error('sample at ' + t)}, durationMs: 22})
                 .then(() => null, e => e.message),
@@ -107,8 +108,10 @@ def protocol(client):
         return {methods: methods.map(f => typeof f), desktop: Object.keys(desktop).sort(), receipts};
         """.replace("__SELF_PID__", str(client.process.pid))
     )
-    assert result["result"]["methods"] == ["function"] * 10, result
-    assert result["result"]["desktop"] == ["launchApp", "listApps", "paste", "readMenuBar", "selectText"], result
+    assert result["result"]["methods"] == ["function"] * 11, result
+    assert result["result"]["desktop"] == [
+        "launchApp", "listApps", "paste", "readMenuBar", "restoreWindow", "selectText",
+    ], result
     assert "sample at 0" in result["result"]["receipts"][0], result
     assert "InvalidKey" in result["result"]["receipts"][1], result
     result, _ = client.run("throw new Error('intentional failure')", expect_error=True)
@@ -116,6 +119,10 @@ def protocol(client):
     assert client.run("return 42;")[0]["result"] == 42
     result, _ = client.run('return await readUI({fields:["typo"]});', expect_error=True)
     assert "Unknown readUI field: typo" in result["error"], result
+    result, _ = client.run('return await waitForUI({timeoutMs:0}, () => true);', expect_error=True)
+    assert "waitForUI timeoutMs" in result["error"], result
+    result, _ = client.run('return await desktop.restoreWindow({windowId:-1});', expect_error=True)
+    assert "Invalid operation options" in result["error"], result
     result, _ = client.run('return await observeScreen({maxDimension:0});', expect_error=True)
     assert "nonzero" in result["error"].lower(), result
     result, _ = client.run('return await readTranscript();', expect_error=True)

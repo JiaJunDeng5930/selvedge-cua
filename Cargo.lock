@@ -1062,6 +1062,7 @@ dependencies = [
  "base64 0.22.1",
  "rmcp",
  "rquickjs",
+ "selvedge-rules",
  "serde",
  "serde_json",
  "tokio",

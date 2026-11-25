@@ -47,6 +47,31 @@ Proof.
       * apply N.eqb_neq in named. intuition discriminate.
 Qed.
 
+(* A recovery request can affect the desktop only while the original window
+   still belongs to its original process and has no ready input destination. *)
+Definition request_window_restore (original_owner ready : bool) : bool :=
+  original_owner && negb ready.
+
+Theorem window_restore_request_contract original_owner ready :
+  request_window_restore original_owner ready = true <->
+  original_owner = true /\ ready = false.
+Proof. unfold request_window_restore. now rewrite andb_true_iff, negb_true_iff. Qed.
+
+(* A sample can satisfy a wait before the deadline. A late sample may still
+   be returned as evidence, but it cannot satisfy the wait. *)
+Inductive ui_wait_decision := UiMatched | UiTimedOut | UiReadAgain.
+
+Definition ui_wait_decision_for (matched expired : bool) : ui_wait_decision :=
+  if expired then UiTimedOut else if matched then UiMatched else UiReadAgain.
+
+Theorem ui_wait_decision_contract matched expired :
+  (ui_wait_decision_for matched expired = UiMatched <->
+    matched = true /\ expired = false) /\
+  (ui_wait_decision_for matched expired = UiTimedOut <-> expired = true) /\
+  (ui_wait_decision_for matched expired = UiReadAgain <->
+    matched = false /\ expired = false).
+Proof. destruct matched, expired; simpl; intuition discriminate. Qed.
+
 (* Text dispatch requires the platform's observations of an editable field
    and matching keyboard focus within the target process. These observations
    authorize an attempt at dispatch. They do not freeze the desktop. *)

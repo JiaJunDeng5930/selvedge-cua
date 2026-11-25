@@ -5,19 +5,24 @@ use std::{
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use rmcp::model::{CallToolResult, ContentBlock};
+use rquickjs::function::Async;
 use rquickjs::{
     AsyncContext, AsyncRuntime, CatchResultExt, CaughtError, Ctx, Exception, Function, Object,
     Promise,
 };
+use selvedge_rules::accessibility::{UiWaitDecision, ui_wait_decision};
 use serde_json::{Value, json};
 use tokio::{
     sync::oneshot,
     task::JoinSet,
-    time::{sleep_until, timeout_at},
+    time::{sleep, sleep_until, timeout_at},
 };
 use tokio_util::sync::CancellationToken;
 
 use crate::{Desktop, Operation, OperationError, Response};
+
+#[cfg(test)]
+mod tests;
 
 const RUN_DURATION: Duration = Duration::from_secs(60);
 const JS_MEMORY_LIMIT: usize = 64 * 1024 * 1024;
@@ -371,10 +376,34 @@ fn bind<'js, D: Desktop>(ctx: &Ctx<'js>, invocation: Arc<Invocation<D>>) -> rqui
         };
         globals.set(name, function.with_name(name)?)?;
     }
+    let make_wait: Function = ctx.eval(include_str!("wait-for-ui.js"))?;
+    let clock = Instant::now();
+    let now = Function::new(ctx.clone(), move || clock.elapsed().as_secs_f64() * 1000.0)?;
+    let delay = Function::new(
+        ctx.clone(),
+        Async(|ctx: Ctx<'js>, milliseconds: f64| async move {
+            let delay = Duration::try_from_secs_f64(milliseconds / 1000.0)
+                .map_err(|_| Exception::throw_range(&ctx, "Invalid waitForUI delay"))?;
+            sleep(delay).await;
+            Ok::<_, rquickjs::Error>(())
+        }),
+    )?;
+    let decide = Function::new(
+        ctx.clone(),
+        |matched: bool, expired: bool| match ui_wait_decision(matched, expired) {
+            UiWaitDecision::Matched => Some("matched"),
+            UiWaitDecision::TimedOut => Some("timedOut"),
+            UiWaitDecision::ReadAgain => None,
+        },
+    )?;
+    let wait: Function =
+        make_wait.call((globals.get::<_, Function>("readUI")?, now, delay, decide))?;
+    globals.set("waitForUI", wait)?;
     let desktop = Object::new(ctx.clone())?;
     for (name, operation) in [
         ("listApps", Operation::ListApps),
         ("launchApp", Operation::LaunchApp),
+        ("restoreWindow", Operation::RestoreWindow),
         ("readMenuBar", Operation::ReadMenuBar),
         ("selectText", Operation::SelectText),
         ("paste", Operation::Paste),

@@ -23,6 +23,8 @@ Print Assumptions reference_live_contract.
 Print Assumptions authorize_insertion_contract.
 Print Assumptions choose_window_geometry_contract.
 Print Assumptions choose_window_title_contract.
+Print Assumptions window_restore_request_contract.
+Print Assumptions ui_wait_decision_contract.
 Print Assumptions pack_images_contract.
 
 Require Import Requirement.

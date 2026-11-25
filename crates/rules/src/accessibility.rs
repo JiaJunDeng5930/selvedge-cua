@@ -21,6 +21,28 @@ pub fn choose_window(geometry: usize, title: usize) -> WindowMatch {
     }
 }
 
+pub fn request_window_restore(original_owner: bool, ready: bool) -> bool {
+    matches!(
+        accessibility_rules::request_window_restore(boolean(original_owner), boolean(ready)),
+        Bool::True
+    )
+}
+
+pub enum UiWaitDecision {
+    Matched,
+    TimedOut,
+    ReadAgain,
+}
+
+pub fn ui_wait_decision(matched: bool, expired: bool) -> UiWaitDecision {
+    use accessibility_rules::UiWaitDecision as Rule;
+    match accessibility_rules::ui_wait_decision_for(boolean(matched), boolean(expired)) {
+        Rule::UiMatched => UiWaitDecision::Matched,
+        Rule::UiTimedOut => UiWaitDecision::TimedOut,
+        Rule::UiReadAgain => UiWaitDecision::ReadAgain,
+    }
+}
+
 pub fn retained_read(age: usize) -> bool {
     matches!(
         accessibility_rules::retained_read(n(age as u64)),

@@ -8,7 +8,8 @@ Rocq2Rust Export Library "rules.rs"
   ObservationRules.group_frames ObservationRules.local_change ObservationRules.same_scroll
   ObservationRules.pack_images
   AccessibilityRules.retained_read AccessibilityRules.reference_live AccessibilityRules.authorize_insertion
-  AccessibilityRules.choose_window
+  AccessibilityRules.choose_window AccessibilityRules.request_window_restore
+  AccessibilityRules.ui_wait_decision_for
   AudioRules.audio_available AudioRules.decide_start AudioRules.listen_duration_allowed
   AudioRules.transcript_wait_allowed AudioRules.capture_action_for
   AudioRules.drain_transcript AudioRules.read_intent_for AudioRules.read_action_for.

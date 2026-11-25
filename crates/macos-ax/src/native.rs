@@ -238,6 +238,18 @@ pub fn set_value(element: &AXUIElement, value: &CFType) -> Result<(), Error> {
     check(unsafe { element.set_attribute_value(&CFString::from_str("AXValue"), value) })
 }
 
+pub fn unminimize_window(element: &AXUIElement) -> Result<bool, Error> {
+    const MINIMIZED: &str = "AXMinimized";
+    let minimized = attribute(element, MINIMIZED)?.and_then(|value| boolean(&value));
+    if minimized != Some(true) || !settable(element, MINIMIZED)? {
+        return Ok(false);
+    }
+    let no = CFBoolean::new(false);
+    // SAFETY: AXMinimized accepts a CFBoolean. The window and scalar stay live.
+    check(unsafe { element.set_attribute_value(&CFString::from_str(MINIMIZED), no.as_ref()) })?;
+    Ok(true)
+}
+
 pub fn replace_selected_text(element: &AXUIElement, text: &CFString) -> Result<(), Error> {
     // SAFETY: The element and text remain live for this call. The application
     // handles the selection replacement through the specified element.

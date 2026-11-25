@@ -1578,7 +1578,24 @@ Section WindowTargeting.
     input_layout_at sent window <> Some layout ->
     ~ window_dispatch_valid observed sent window layout.
   Proof. intros changed [_ [_ live]]. exact (changed live). Qed.
+
+  Definition window_restore_request_valid t window (original_owner : App) : Prop :=
+    owner_at t window = Some original_owner /\ input_layout_at t window = None.
+
+  Definition window_restored_valid t window (original_owner : App) : Prop :=
+    owner_at t window = Some original_owner /\
+    exists layout, input_layout_at t window = Some layout.
 End WindowTargeting.
+
+(** A conditional wait has no input effects. The caller supplies the success
+    predicate and the runtime supplies the time at which it was evaluated. *)
+Section UIWait.
+  Context {Snapshot : Type}.
+  Variable matches : Snapshot -> bool.
+
+  Definition ui_wait_match_valid (started deadline : Tick) (evaluated : Timed Snapshot) : Prop :=
+    started <= at_tick evaluated < deadline /\ matches (value evaluated) = true.
+End UIWait.
 
 (** An overview can answer the task at a lower raster resolution. Its
     viewport still refers to the same desktop area and observation time.

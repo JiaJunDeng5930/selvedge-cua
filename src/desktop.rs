@@ -6,6 +6,7 @@ use crate::{
     locked_use::{DesktopPermission, LockedUse},
 };
 use selvedge_macos_audio::AudioObserver;
+use selvedge_macos_ax::{WindowRestoreAttempt, WindowRestoreObservation};
 use selvedge_macos_screen::{self as screen, TimedFrame};
 use selvedge_script_server::{Operation, OperationError, Response};
 use serde::Deserialize;
@@ -20,6 +21,14 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 const MAX_FRAMES: u32 = 24;
+const WINDOW_RESTORE_TIMEOUT: Duration = Duration::from_secs(3);
+const WINDOW_RESTORE_INTERVAL: Duration = Duration::from_millis(100);
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RestoreWindowOptions {
+    window_id: u32,
+}
 
 pub struct Desktop {
     clock: Instant,
@@ -30,6 +39,50 @@ pub struct Desktop {
 }
 
 impl Desktop {
+    async fn restore_window(
+        &self,
+        options: RestoreWindowOptions,
+        permission: &DesktopPermission,
+        cancel: CancellationToken,
+    ) -> Result<Value, String> {
+        self.input
+            .exclusive(async {
+                permission.check().await?;
+                let cancellation = cancel.clone();
+                let request = blocking(move || {
+                    selvedge_macos_ax::request_window_restore(options.window_id, move || {
+                        cancellation.is_cancelled()
+                    })
+                })
+                .await?;
+                let restoration = match request {
+                    WindowRestoreAttempt::Done(observed) => return Ok(observed.into_result()),
+                    WindowRestoreAttempt::Requested(restoration) => restoration,
+                };
+                let deadline = Instant::now() + WINDOW_RESTORE_TIMEOUT;
+                loop {
+                    permission.check().await?;
+                    let cancellation = cancel.clone();
+                    let observed =
+                        blocking(move || restoration.observe(move || cancellation.is_cancelled()))
+                            .await?;
+                    if !matches!(observed, WindowRestoreObservation::Pending(_)) {
+                        return Ok(observed.into_result());
+                    }
+                    let now = Instant::now();
+                    if now >= deadline {
+                        return Ok(observed.into_result());
+                    }
+                    tokio::select! {
+                        biased;
+                        _ = cancel.cancelled() => return Err("Window restoration wait was cancelled".into()),
+                        _ = sleep_until((now + WINDOW_RESTORE_INTERVAL).min(deadline)) => {}
+                    }
+                }
+            })
+            .await
+    }
+
     pub fn new(helper: Option<PathBuf>) -> Self {
         Self {
             clock: Instant::now(),
@@ -249,6 +302,10 @@ impl selvedge_script_server::Desktop for Desktop {
                     result = selvedge_macos_desktop::launch_app(bundle_id) => result?,
                 };
                 json!(launched)
+            }
+            Operation::RestoreWindow => {
+                self.restore_window(options_as(options)?, &permission, cancel)
+                    .await?
             }
             Operation::ReadMenuBar => {
                 blocking(move || {

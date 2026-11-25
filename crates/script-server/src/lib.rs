@@ -33,6 +33,7 @@ pub enum Operation {
     PerformUiAction,
     ListApps,
     LaunchApp,
+    RestoreWindow,
     ReadMenuBar,
     SelectText,
     Paste,

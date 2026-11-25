@@ -11,6 +11,7 @@ mod menu_bar;
 mod native;
 mod text_selection;
 mod window_id;
+mod window_restore;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{OnceLock, mpsc};
@@ -29,6 +30,7 @@ use native::{Attributes, Element};
 pub use text_selection::select_text;
 pub use window_id::{InputProcess, InputWindow, InputWindowError, input_process, input_window};
 use window_id::{WindowInfo, WindowInput};
+pub use window_restore::{WindowRestoreAttempt, WindowRestoreObservation, request_window_restore};
 
 type Job = Box<dyn FnOnce(&mut Accessibility) + Send>;
 
@@ -447,14 +449,16 @@ impl Accessibility {
         };
         let pid = application.processIdentifier();
         let ax = native::application(pid);
-        let (window, mut window_input) = match requested {
+        let (window, mut window_input, mut diagnostics) = match requested {
             Some(id) => {
                 let windows = WindowInfo::list().ok_or("macOS did not provide a window list")?;
-                exact_window(&ax, &windows, pid, id)?
+                let matched = exact_window(&ax, &windows, pid, id)?;
+                (matched.element, matched.input, matched.diagnostics)
             }
             None => (
                 current_window(&ax).map_err(|error| error.to_string())?,
                 WindowInput::Unmatched,
+                None,
             ),
         };
         let focused = native::element_attribute(&ax, "AXFocusedUIElement")
@@ -498,6 +502,14 @@ impl Accessibility {
         if let Some(Value::Object(window)) = &mut window {
             let windows = WindowInfo::list().ok_or("macOS did not provide a window list")?;
             window_input = window_id::find(&windows, pid, window);
+            if matches!(window_input, WindowInput::Unmatched) {
+                diagnostics = Some(window_id::unmatched_diagnostics(
+                    &windows,
+                    pid,
+                    requested,
+                    std::slice::from_ref(window),
+                ));
+            }
             if let WindowInput::Ready { window_id } = window_input {
                 window.insert("windowId".into(), json!(window_id));
             }
@@ -519,13 +531,25 @@ impl Accessibility {
                 window_input = WindowInput::Unavailable { window_id: id };
             }
         }
-        let result = json!({
+        if requested.is_none() && !selected {
+            let windows = WindowInfo::list();
+            diagnostics = Some(window_id::unmatched_diagnostics(
+                windows.as_deref().unwrap_or_default(),
+                pid,
+                None,
+                &[],
+            ));
+        }
+        let mut result = json!({
             "pid": pid,
             "window": window,
             "focused": focused,
             "truncated": read.truncated,
             "windowInput": window_input,
         });
+        if let Some(diagnostics) = diagnostics {
+            result["windowDiagnostics"] = diagnostics;
+        }
         let targets = read.targets;
         self.retain_targets(targets);
         Ok(result)
@@ -558,15 +582,22 @@ fn running_application(pid: i32) -> Result<Retained<NSRunningApplication>, Strin
         .ok_or_else(|| format!("no running application with PID {pid}"))
 }
 
+struct ExactWindow {
+    element: Option<Element>,
+    input: WindowInput,
+    diagnostics: Option<Value>,
+}
+
 fn exact_window(
     application: &Element,
     windows: &[WindowInfo],
     pid: i32,
     id: u32,
-) -> Result<(Option<Element>, WindowInput), String> {
+) -> Result<ExactWindow, String> {
     let attributes = Attributes::new(|name| matches!(name, "position" | "size" | "title"));
     let mut selected = None;
     let mut status = WindowInput::Unmatched;
+    let mut accessibility_windows = Vec::new();
     for element in native::windows(application).map_err(|error| error.to_string())? {
         let fields = match attributes.read(&element) {
             // DEFENSE: AXWindows can include an element closed before its attributes are read.
@@ -576,7 +607,8 @@ fn exact_window(
         let matched = window_id::find(windows, pid, &fields);
         if matched.id() == Some(id) {
             if selected.is_some() {
-                return Ok((None, WindowInput::Ambiguous));
+                status = WindowInput::Ambiguous;
+                break;
             }
             selected = Some(element);
         } else if matches!(matched, WindowInput::Ambiguous)
@@ -584,11 +616,18 @@ fn exact_window(
         {
             status = WindowInput::Ambiguous;
         }
+        accessibility_windows.push(fields);
     }
     if matches!(status, WindowInput::Ambiguous) {
-        return Ok((None, status));
+        selected = None;
     }
-    Ok((selected, status))
+    let diagnostics = matches!(status, WindowInput::Unmatched)
+        .then(|| window_id::unmatched_diagnostics(windows, pid, Some(id), &accessibility_windows));
+    Ok(ExactWindow {
+        element: selected,
+        input: status,
+        diagnostics,
+    })
 }
 
 fn frontmost_application() -> Result<Retained<NSRunningApplication>, String> {

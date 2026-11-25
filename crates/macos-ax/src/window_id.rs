@@ -153,6 +153,10 @@ impl WindowGeometry {
 }
 
 impl WindowInfo {
+    pub(crate) fn same_frame(&self, other: &Self) -> bool {
+        self.on_screen == other.on_screen && self.bounds == other.bounds
+    }
+
     fn from_native(window: &WindowDescription) -> Option<Self> {
         let geometry = WindowGeometry::from_native(window)?;
         Some(Self {
@@ -225,6 +229,7 @@ impl WindowInput {
     }
 }
 
+#[derive(serde::Serialize)]
 struct Geometry<'a> {
     bounds: [f64; 4],
     title: Option<&'a str>,
@@ -244,6 +249,36 @@ impl<'a> Geometry<'a> {
             title: window.get("title").and_then(Value::as_str),
         })
     }
+}
+
+pub(crate) fn unmatched_diagnostics(
+    windows: &[WindowInfo],
+    pid: i32,
+    requested: Option<u32>,
+    accessibility_windows: &[Map<String, Value>],
+) -> Value {
+    let accessibility_bounds: Vec<_> = accessibility_windows
+        .iter()
+        .filter_map(Geometry::from_ax)
+        .collect();
+    let compositor_windows: Vec<_> = windows
+        .iter()
+        .filter(|window| window.pid == pid && requested.is_none_or(|id| window.window_id == id))
+        .collect();
+    let reason = if accessibility_windows.is_empty() {
+        "noAccessibilityWindow"
+    } else if accessibility_bounds.is_empty() {
+        "noAccessibilityBounds"
+    } else if compositor_windows.is_empty() {
+        "noCompositorWindow"
+    } else {
+        "geometryMismatch"
+    };
+    serde_json::json!({
+        "reason": reason,
+        "accessibilityWindows": accessibility_bounds,
+        "compositorWindows": compositor_windows,
+    })
 }
 
 pub(crate) fn find(windows: &[WindowInfo], pid: i32, window: &Map<String, Value>) -> WindowInput {
@@ -399,5 +434,57 @@ mod keys {
 
     pub fn onscreen() -> &'static CFString {
         unsafe { kCGWindowIsOnscreen }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn on_screen_thumbnail_does_not_match_full_accessibility_window() {
+        let mut compositor = WindowInfo {
+            window_id: 27215,
+            pid: 64422,
+            title: Some("Reading".into()),
+            bounds: (31.0, 196.0, 85.0, 157.0),
+            on_screen: true,
+        };
+        let accessibility = json!({
+            "title":"Reading - Google Chrome",
+            "position":{"x":735,"y":34},
+            "size":{"width":736,"height":843},
+        });
+        let accessibility = accessibility.as_object().unwrap();
+        let window_id = compositor.window_id;
+        let pid = compositor.pid;
+        let windows = std::slice::from_ref(&compositor);
+        assert!(matches!(
+            find(windows, pid, accessibility),
+            WindowInput::Unmatched
+        ));
+        let diagnostic = unmatched_diagnostics(
+            windows,
+            pid,
+            Some(window_id),
+            std::slice::from_ref(accessibility),
+        );
+        assert_eq!(diagnostic["reason"], "geometryMismatch");
+        assert_eq!(
+            diagnostic["accessibilityWindows"][0]["bounds"],
+            json!([735.0, 34.0, 736.0, 843.0])
+        );
+        assert_eq!(
+            diagnostic["compositorWindows"][0]["bounds"],
+            json!([31.0, 196.0, 85.0, 157.0])
+        );
+        assert_eq!(diagnostic["compositorWindows"][0]["onScreen"], true);
+
+        compositor.bounds = (735.0, 34.0, 736.0, 843.0);
+        assert!(matches!(
+            find(&[compositor], pid, accessibility),
+            WindowInput::Ready { window_id: id } if id == window_id
+        ));
     }
 }
