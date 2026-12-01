@@ -1,0 +1,243 @@
+// Adversarial adapter observations for behaviors hard to schedule on a live desktop.
+// Production uses the extracted admission rule. These cases exercise observation and dispatch at its boundary.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+const source = (name) =>
+    fs.readFileSync(new URL("../../crates/script-server/src/" + name, import.meta.url), "utf8");
+const factory = (name) => vm.runInThisContext("(" + source(name).trim().replace(/;$/, "") + ")");
+const buildWait = (read) => async (opts, predicate) => {
+    let ui;
+    for (let i = 0; i < 8; i++) {
+        ui = await read(opts);
+        if (predicate(ui)) return { status: "matched", ui };
+    }
+    return { status: "timedOut", ui };
+};
+const choose = (complete, count, enabled, supported, satisfied) =>
+    !complete
+        ? "incomplete"
+        : count !== 1
+          ? "missing or ambiguous"
+          : satisfied
+            ? "skip"
+            : !enabled || !supported
+              ? "unsupported"
+              : "send";
+const node = (role, extra = {}) => ({ role, children: [], ...extra });
+const window = (children, truncated = false) => ({
+    windowInput: { status: "ready" },
+    window: node("AXWindow", { title: "Work", children }),
+    truncated,
+});
+const field = (name, target, value) =>
+    node("AXTextField", { title: name, target, actions: ["AXSetValue"], value });
+const press = (name, target) => node("AXButton", { title: name, target, actions: ["AXPress"] });
+const group = (title, ...children) => node("AXGroup", { title, children });
+const readText = async () => ({ text: "Image-only receipt 419" });
+function pages(read, perform, readElement = () => assert.fail("unexpected subtree read")) {
+    return factory("page.js")(
+        [read, readElement],
+        async () => ({ windows: [{ windowId: 7, title: "Work", onScreen: true }] }),
+        perform,
+        buildWait,
+        choose,
+        readText,
+        factory("file-panel.js"),
+    );
+}
+{
+    const fields = [field("Email", "north", "a"), field("Email", "south", "b")];
+    const dispatched = [];
+    const api = pages(
+        async () => window([group("North", fields[0]), group("South", fields[1])]),
+        async (o) => {
+            dispatched.push(o.target);
+            fields.find((n) => n.target === o.target).value = o.value;
+        },
+    );
+    assert.equal((await api.act(7, [{ fill: { Email: "x" } }])).status, "blocked");
+    assert.equal((await api.act(7, [{ within: "South", fill: { Email: "x" } }])).status, "done");
+    assert.deepEqual(dispatched, ["south"]);
+    assert.equal(fields[0].value, "a");
+}
+{
+    let applied = false,
+        calls = 0;
+    const api = pages(
+        async () =>
+            window(applied ? [node("AXStaticText", { value: "Saved 419" })] : [press("Save", "save")]),
+        async () => {
+            calls++;
+            applied = true;
+            throw Error("native dispatch reported failure");
+        },
+    );
+    const r = await api.act(7, [{ press: "Save", expect: "Saved 419" }]);
+    assert.equal(r.status, "done");
+    assert.equal(r.dispatchErrors.length, 1);
+    assert.equal(calls, 1);
+}
+{
+    let calls = 0;
+    const api = pages(
+        async () => window([press("Save", "save")]),
+        async () => {
+            calls++;
+            throw Error("unavailable");
+        },
+    );
+    assert.equal((await api.act(7, [{ press: "Save", expect: "Saved 419" }])).status, "timedOut");
+    assert.equal(calls, 1);
+    const incomplete = pages(
+        async () => window([press("Save", "save")], true),
+        async () => calls++,
+    );
+    assert.equal((await incomplete.act(7, [{ press: "Save" }])).status, "blocked");
+    assert.equal(calls, 1);
+    const protectedField = pages(
+        async () =>
+            window([field("PIN", "pin", "")].map((n) => ({ ...n, subrole: "AXSecureTextField" }))),
+        async () => calls++,
+    );
+    assert.equal((await protectedField.act(7, [{ fill: { PIN: "" } }])).status, "blocked");
+    assert.equal(calls, 1);
+    const image = pages(
+        async () => window([]),
+        async () => calls++,
+    );
+    assert.equal((await image.page(7)).source, "screenText");
+}
+{
+    const open = (entries, menu = false, name = "Inbox") =>
+        window([
+            node("AXSheet", {
+                identifier: "open-panel",
+                children: [
+                    ...entries.map((p) =>
+                        node("AXTextField", {
+                            target: p,
+                            filename: p.split("/").at(-1),
+                            filePath: p,
+                            actions: ["AXOpen"],
+                        }),
+                    ),
+                    node("AXPopUpButton", {
+                        identifier: "where popup",
+                        value: name,
+                        target: "where",
+                        actions: ["AXPress"],
+                        children: menu
+                            ? [
+                                  node("AXMenu", {
+                                      children: [name, "Work"].map((title) =>
+                                          node("AXMenuItem", {
+                                              title,
+                                              identifier: "retargetFromMenuItem:",
+                                              target: title,
+                                              actions: ["AXPress"],
+                                          }),
+                                      ),
+                                  }),
+                              ]
+                            : [],
+                    }),
+                ],
+            }),
+        ]);
+    const views = [
+        open(["/Work/Inbox/brief"]),
+        open(["/Work/Inbox/brief"], true),
+        open(["/Work/Inbox", "/Work/Evidence"], false, "Work"),
+        open(["/Work/Evidence/brief"], false, "Evidence"),
+        window([]),
+    ];
+    let index = 0;
+    const dispatched = [];
+    const api = pages(
+        async () => views[index],
+        async (o) => {
+            dispatched.push(o.target);
+            index++;
+            if (o.action === "AXOpen") {
+                assert.equal(o.expectedFilePath, o.target);
+                return { result: { nativeError: "AX error after effect" } };
+            }
+            throw Error("AX error after effect");
+        },
+    );
+    const r = await api.chooseFile(7, "/Work/Evidence/brief");
+    assert.equal(r.status, "chosen");
+    assert.deepEqual(dispatched, ["where", "Work", "/Work/Evidence", "/Work/Evidence/brief"]);
+    assert.equal(r.dispatchErrors.length, 4);
+    const nested = pages(
+        async () =>
+            window([
+                node("AXSheet", {
+                    identifier: "open-panel",
+                    children: [node("AXSheet", { title: "Go to Folder" })],
+                }),
+            ]),
+        async () => assert.fail("nested sheet received input"),
+    );
+    assert.equal((await nested.chooseFile(7, "/Work/Evidence/brief")).status, "blocked");
+    const duplicate = pages(
+        async () => open(["/Work/brief", "/Work/brief"]),
+        async () => assert.fail("duplicate file received input"),
+    );
+    assert.equal((await duplicate.chooseFile(7, "/Work/brief")).status, "blocked");
+}
+
+{
+    const sheet = node("AXSheet", {
+        target: "sheet",
+        identifier: "open-panel",
+        children: [press("Use fixture", "use")],
+    });
+    const api = pages(
+        async (options) => (options.maxDepth === 1 ? window([sheet]) : window([], true)),
+        async () => {},
+        async () => ({ root: sheet, truncated: false }),
+    );
+    // The shallow parent must positively account for all direct children.
+    assert.equal((await api.page(7)).truncated, true);
+    const scoped = pages(
+        async (options) =>
+            options.maxDepth === 1
+                ? { ...window([sheet]), window: { ...window([sheet]).window, childCount: 1 } }
+                : window([], true),
+        async () => {},
+        async () => ({ root: sheet, truncated: false }),
+    );
+    assert.equal((await scoped.page(7)).controls[0].name, "Use fixture");
+}
+
+{
+    const api = pages(
+        async () => window([press("Save", "save")]),
+        async () => {},
+    );
+    const windows = await api.pages([7, { windowId: 7 }]);
+    assert.equal(windows.length, 1);
+}
+{
+    let count = 0;
+    const api = pages(
+        async () =>
+            window(
+                count
+                    ? [node("AXStaticText", { value: "Review Robin" }), press("Confirm", "submit")]
+                    : [press("Review", "review")],
+            ),
+        async () => {
+            count++;
+        },
+    );
+    const r = await api.act(7, [
+        { press: "Review", expect: ["Review Robin", "Expected room"] },
+        { press: "Confirm" },
+    ]);
+    assert.equal(r.status, "timedOut");
+    assert.equal(count, 1);
+}
+console.log("Document, group, OCR fallback, dispatch and file-panel contracts passed.");

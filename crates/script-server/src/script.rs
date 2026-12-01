@@ -128,6 +128,7 @@ impl<D: Desktop> Invocation<D> {
         // independent schedule so the script can observe an ongoing action.
         let mut input_order = match operation {
             Operation::ObserveScreen
+            | Operation::ReadWindowText
             | Operation::ReadTranscript
             | Operation::ReadUi
             | Operation::ReadElement
@@ -394,6 +395,7 @@ fn bind<'js, D: Desktop>(
     globals.set("saved", make_saved.call::<_, Function>((lookup,))?)?;
     for (name, operation) in [
         ("observeScreen", Operation::ObserveScreen),
+        ("readWindowText", Operation::ReadWindowText),
         ("startListening", Operation::StartListening),
         ("readTranscript", Operation::ReadTranscript),
         ("readUI", Operation::ReadUi),
@@ -487,11 +489,28 @@ fn bind<'js, D: Desktop>(
     let ui: Object = make_ui.call((
         globals.get::<_, Function>("readUI")?,
         globals.get::<_, Function>("readElement")?,
-        build_wait,
+        build_wait.clone(),
         dispatch,
         globals.get::<_, Function>("performUIAction")?,
         vec![remember, recall, diff, overview_limit],
     ))?;
+    let make_pages: Function = ctx.eval(include_str!("page.js"))?;
+    let choose = Function::new(ctx.clone(), selvedge_rules::accessibility::named_action_for)?;
+    let pages: Object = make_pages.call((
+        vec![
+            globals.get::<_, Function>("readUI")?,
+            globals.get::<_, Function>("readElement")?,
+        ],
+        globals.get::<_, Function>("listWindows")?,
+        globals.get::<_, Function>("performUIAction")?,
+        build_wait,
+        choose,
+        globals.get::<_, Function>("readWindowText")?,
+        ctx.eval::<Function, _>(include_str!("file-panel.js"))?,
+    ))?;
+    for name in ["page", "pages", "act", "chooseFile"] {
+        ui.set(name, pages.get::<_, Function>(name)?)?;
+    }
     globals.set("ui", ui)?;
     let desktop = Object::new(ctx.clone())?;
     for (name, operation) in [

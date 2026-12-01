@@ -51,6 +51,46 @@ impl Frame {
         self.desktop
     }
 
+    pub fn recognize_text(&self) -> Result<String, String> {
+        #[cfg(target_os = "macos")]
+        {
+            use std::ffi::{CStr, c_char};
+            unsafe extern "C" {
+                fn selvedge_window_text(
+                    pixels: *const u8,
+                    width: u32,
+                    height: u32,
+                    error: *mut c_char,
+                    capacity: usize,
+                ) -> *mut c_char;
+                fn selvedge_free_window_text(text: *mut c_char);
+            }
+            let mut error = [0; 1024];
+            let (width, height) = self.dimensions();
+            // SAFETY: the native reader borrows this frame synchronously and writes
+            // at most capacity bytes to error. A non-null result is owned UTF-8.
+            unsafe {
+                let text = selvedge_window_text(
+                    self.pixels.as_raw().as_ptr(),
+                    width,
+                    height,
+                    error.as_mut_ptr(),
+                    error.len(),
+                );
+                if text.is_null() {
+                    return Err(CStr::from_ptr(error.as_ptr())
+                        .to_string_lossy()
+                        .into_owned());
+                }
+                let value = CStr::from_ptr(text).to_string_lossy().into_owned();
+                selvedge_free_window_text(text);
+                Ok(value)
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        Err("Window text recognition requires macOS".into())
+    }
+
     pub fn dimensions(&self) -> (u32, u32) {
         self.pixels.dimensions()
     }

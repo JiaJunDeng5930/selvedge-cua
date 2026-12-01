@@ -252,6 +252,37 @@ impl selvedge_script_server::Desktop for Desktop {
                     json!(audio.read_transcript(options_as(options)?, cancel).await?)
                 }
             }
+            Operation::ReadWindowText => {
+                #[derive(Deserialize)]
+                #[serde(rename_all = "camelCase", deny_unknown_fields)]
+                struct WindowText {
+                    window_id: std::num::NonZeroU32,
+                    crop: Option<screen::DesktopRect>,
+                }
+                let request: WindowText = options_as(options)?;
+                let _capture = tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => return Err("Window text read was cancelled".into()),
+                    guard = self.capture.lock() => guard,
+                };
+                permission.check().await?;
+                let target = screen::CaptureTarget::Window(request.window_id.get());
+                let text = blocking(move || {
+                    if cancel.is_cancelled() {
+                        return Err("Window text read was cancelled".into());
+                    }
+                    let frame = target.capture()?;
+                    let frame = if let Some(region) = request.crop {
+                        frame.crop_window(region)?
+                    } else {
+                        frame
+                    };
+                    frame.recognize_text()
+                })
+                .await?;
+                permission.check().await?;
+                json!({"windowId":request.window_id,"text":text})
+            }
             Operation::ReadUi => {
                 let mut ui = blocking(move || {
                     if cancel.is_cancelled() {
@@ -392,7 +423,10 @@ impl selvedge_script_server::Desktop for Desktop {
                             return Err("Input was cancelled before dispatch".into());
                         }
                         blocking(move || {
-                            let action = selvedge_macos_ax::perform_ui_action(&options)?;
+                            let action = selvedge_macos_ax::perform_ui_action_cancellable(
+                                &options,
+                                move || cancel.is_cancelled(),
+                            )?;
                             Ok(json!({
                                 "result": action,
                                 "sentAtMs": clock.elapsed().as_secs_f64() * 1000.0,

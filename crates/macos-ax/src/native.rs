@@ -6,7 +6,8 @@ use objc2_application_services::{
     AXCopyMultipleAttributeOptions, AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType,
 };
 use objc2_core_foundation::{
-    CFArray, CFBoolean, CFNumber, CFRange, CFRetained, CFString, CFType, CGPoint, CGSize, Type,
+    CFArray, CFBoolean, CFNumber, CFRange, CFRetained, CFString, CFType, CFURL, CFURLPathStyle,
+    CGPoint, CGSize, Type,
 };
 use serde_json::{Value, json};
 
@@ -167,6 +168,15 @@ pub fn settable(element: &AXUIElement, name: &str) -> Result<bool, Error> {
     Ok(optional(error)? && value != 0)
 }
 
+/// A remote open panel can withhold the action names of individual decoration
+/// nodes. The rest of its observed document and controls are still usable.
+pub fn optional_metadata<T>(result: Result<T, Error>) -> Result<Option<T>, Error> {
+    match result {
+        Err(Error::System(AXError::Failure)) => Ok(None),
+        other => other.map(Some),
+    }
+}
+
 pub fn actions(element: &AXUIElement) -> Result<Vec<String>, Error> {
     let mut actions = ptr::null();
     // SAFETY: The pointer points to initialized, writable space for the result.
@@ -241,6 +251,45 @@ pub fn perform_action(element: &AXUIElement, action: &str) -> Result<(), Error> 
     check(unsafe { element.perform_action(&CFString::from_str(action)) })
 }
 
+/// WebKit can route AXSetValue through its focused editor, even when AX
+/// reports success on a different DOM field. Identify the native ancestry
+/// before writing. Native AppKit controls keep their original value setter.
+pub fn is_web_editor(element: &AXUIElement) -> Result<bool, Error> {
+    if !matches!(
+        role(element)?.as_deref(),
+        Some("AXTextField" | "AXTextArea" | "AXComboBox" | "AXSearchField")
+    ) {
+        return Ok(false);
+    }
+    let mut parent = element_attribute(element, "AXParent")?;
+    for _ in 0..128 {
+        let Some(node) = parent else { return Ok(false) };
+        match role(&node)?.as_deref() {
+            Some("AXWebArea") => return Ok(true),
+            Some("AXWindow" | "AXApplication") => return Ok(false),
+            _ => parent = element_attribute(&node, "AXParent")?,
+        }
+    }
+    Err(Error::UnexpectedResponse(
+        "AXParent ancestry exceeds 128 elements",
+    ))
+}
+
+pub fn editor_focused(element: &AXUIElement) -> Result<bool, Error> {
+    Ok(attribute(element, "AXFocused")?.and_then(|value| boolean(&value)) == Some(true))
+}
+
+pub fn focus_editor(element: &AXUIElement) -> Result<(), Error> {
+    // SAFETY: AXFocused accepts a CFBoolean. This targets the editor inside
+    // the owning application without calling a window-activation API.
+    check(unsafe {
+        element.set_attribute_value(
+            &CFString::from_str("AXFocused"),
+            CFBoolean::new(true).as_ref(),
+        )
+    })
+}
+
 pub fn set_value(element: &AXUIElement, value: &CFType) -> Result<(), Error> {
     // SAFETY: The argument is a live CF scalar. AX validates the value's class
     // against the requirements of the element's AXValue attribute.
@@ -278,7 +327,7 @@ pub fn set_selected_text_range(element: &AXUIElement, range: CFRange) -> Result<
 
 type Field = (&'static str, &'static str, fn(&CFType) -> Option<Value>);
 
-const ATTRIBUTES: [Field; 11] = [
+const ATTRIBUTES: [Field; 13] = [
     ("AXRole", "role", text),
     ("AXSubrole", "subrole", text),
     ("AXTitle", "title", text),
@@ -291,6 +340,8 @@ const ATTRIBUTES: [Field; 11] = [
     }),
     ("AXIdentifier", "identifier", text),
     ("AXHelp", "help", text),
+    ("AXURL", "filePath", file_path),
+    ("AXFilename", "filename", text),
     ("AXPlaceholderValue", "placeholder", text),
 ];
 
@@ -356,6 +407,25 @@ fn text(value: &CFType) -> Option<Value> {
     string(value).map(Value::String)
 }
 
+pub fn matches_file_path(element: &AXUIElement, expected: &str) -> Result<bool, Error> {
+    Ok(attribute(element, "AXURL")?
+        .and_then(|value| file_path(&value))
+        .as_ref()
+        .and_then(Value::as_str)
+        == Some(expected))
+}
+
+fn file_path(value: &CFType) -> Option<Value> {
+    let url = value.downcast_ref::<CFURL>()?;
+    if url.scheme()?.to_string() != "file" {
+        return None;
+    }
+    // SAFETY: Both the allocator and optional error out-parameter may be null.
+    let url = unsafe { CFURL::new_file_path_url(None, Some(url), ptr::null_mut()) }?;
+    let path = url.file_system_path(CFURLPathStyle::CFURLPOSIXPathStyle)?;
+    Some(Value::String(path.to_string()))
+}
+
 fn boolean(value: &CFType) -> Option<bool> {
     value.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool)
 }
@@ -392,4 +462,28 @@ fn size(value: &CFType) -> Option<Value> {
     // SAFETY: The requested payload type matches the pointed-to storage.
     let success = unsafe { value.value(AXValueType::CGSize, NonNull::from(&mut size).cast()) };
     success.then(|| json!({ "width": size.width, "height": size.height }))
+}
+
+#[cfg(test)]
+mod file_url_tests {
+    use super::*;
+
+    #[test]
+    fn resolves_file_reference_ids_to_the_exact_posix_path() {
+        let path = std::env::current_exe().unwrap().canonicalize().unwrap();
+        let bytes = path.as_os_str().as_encoded_bytes();
+        // SAFETY: bytes is a live POSIX pathname, the length is exact, and
+        // the optional CFError out-parameter may be null.
+        let reference = unsafe {
+            let url = CFURL::from_file_system_representation(
+                None,
+                bytes.as_ptr(),
+                bytes.len() as _,
+                false,
+            )
+            .unwrap();
+            CFURL::new_file_reference_url(None, Some(&url), ptr::null_mut()).unwrap()
+        };
+        assert_eq!(file_path(reference.as_ref()), Some(json!(path)));
+    }
 }

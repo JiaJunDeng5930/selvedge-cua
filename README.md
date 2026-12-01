@@ -6,7 +6,12 @@ body in embedded QuickJS and returns JSON and any captured PNGs.
 
 ## Work with a window
 
-Start with `return await ui.inspect({windowId})`. A small form returns all observed rows. A large
+For prose, forms and cross-window work, start with `return await ui.pages({pid})`.
+Read the text and labels together. Then use `ui.act(windowId, steps)` to enter
+known values and verify changes. An exact window title also works when several
+windows belong to the same app.
+
+For lists or structural inspection, use `return await ui.inspect({windowId})`. A large
 window returns a role outline, examples and an immutable snapshot you can query again. A list
 can expose thousands of native children beyond the outline. Given its observed parent, a script
 can read the full list and return just the result of a calculation.

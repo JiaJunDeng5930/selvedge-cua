@@ -104,3 +104,40 @@ Theorem child_page_end_contract total offset limit :
   offset < child_page_end total offset limit <= total /\
   child_page_end total offset limit <= offset + limit.
 Proof. unfold child_page_end. destruct (N.min_spec total (offset + limit)) as [[? ->]|[? ->]]; lia. Qed.
+
+Inductive named_action := IncompleteView | MissingControl | AmbiguousControl |
+  DisabledControl | UnsupportedAction | AlreadySatisfied | SendNamedAction.
+
+Definition named_action_for (complete : bool) (matches : N)
+    (enabled supported satisfied : bool) : named_action :=
+  if negb complete then IncompleteView else
+  if matches =? 0 then MissingControl else
+  if negb (matches =? 1) then AmbiguousControl else
+  if satisfied then AlreadySatisfied else
+  if negb enabled then DisabledControl else
+  if supported then SendNamedAction else UnsupportedAction.
+
+Theorem sends_named_action_only_on_unique_live_control complete count enabled supported satisfied :
+  named_action_for complete count enabled supported satisfied = SendNamedAction ->
+  complete = true /\ count = 1 /\ enabled = true /\ supported = true /\ satisfied = false.
+Proof.
+  unfold named_action_for. destruct complete, enabled, supported, satisfied;
+    simpl; destruct (count =? 0) eqn:Z; simpl; try discriminate;
+    destruct (count =? 1) eqn:O; simpl; try discriminate;
+    intros; apply N.eqb_eq in O; intuition.
+Qed.
+
+Definition editor_value_dispatch (web focused cancelled : bool) : bool :=
+  negb cancelled && (negb web || focused).
+Theorem web_value_requires_live_focus focused cancelled :
+  editor_value_dispatch true focused cancelled = true <->
+    cancelled = false /\ focused = true.
+Proof. destruct focused, cancelled; simpl; intuition discriminate. Qed.
+
+(* The platform compares the current file URL with the one observed in the panel.
+   A recycled row cannot authorize opening a different file. *)
+Definition file_open_dispatch (same_file cancelled : bool) := same_file && negb cancelled.
+
+Theorem file_open_requires_current_path same_file cancelled :
+  file_open_dispatch same_file cancelled = true <-> same_file = true /\ cancelled = false.
+Proof. unfold file_open_dispatch. now rewrite andb_true_iff, negb_true_iff. Qed.

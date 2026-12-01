@@ -90,8 +90,15 @@ def protocol(client):
     assert [tool["name"] for tool in tools] == ["run"]
     description = tools[0]["description"]
     assert "ui.read" in description and "help(" in description
-    for topic in ("ui", "snapshot", "flow", "scripts", "window", "input", "screen", "tree", "audio", "desktop", "result"):
+    for topic in ("page", "ui", "snapshot", "flow", "scripts", "window", "input", "screen", "tree", "audio", "desktop", "result"):
         assert client.run(f"return help('{topic}')")[0]["result"].startswith("## ")
+    assert client.run("return help('ui.act') === help('page') && help('performUIAction') === help('input')")[0]["result"]
+    methods = client.run("return [ui.page, ui.pages, ui.act, ui.chooseFile, readWindowText].every(f => typeof f === 'function')")[0]["result"]
+    assert methods
+    invalid = client.run("return await ui.act(1,[{fill:{Name:'One'}},{press:'Confirm',expect:[]}])", expect_error=True)[0]
+    assert "expect requires" in invalid["error"]
+    invalid = client.run("return await ui.chooseFile(1,'../unresolved')", expect_error=True)[0]
+    assert "absolute file path" in invalid["error"]
     description = client.run("return help('all')")[0]["result"]
     assert "`maxNodes` is an integer from 1 to 500" in description
     assert "`position` is `{x,y}` and `size` is `{width,height}`" in description

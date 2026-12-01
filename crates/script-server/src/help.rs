@@ -2,6 +2,7 @@
 //! same reference shipped to human readers, without another desktop operation.
 const REFERENCE: &str = include_str!("run-api.md");
 const TOPICS: &[(&str, &str)] = &[
+    ("page", "Documents and forms"),
     ("ui", "Compact UI reads"),
     ("snapshot", "Retained window observations"),
     ("flow", "Verified UI workflows"),
@@ -32,9 +33,28 @@ pub(crate) fn reference(topic: Option<String>) -> Result<String, String> {
     if topic == "all" {
         return Ok(REFERENCE.into());
     }
+    let name = topic.trim().trim_end_matches("()");
+    let name = name
+        .strip_prefix("ui.")
+        .or_else(|| name.strip_prefix("desktop."))
+        .unwrap_or(name);
+    let chapter = match name {
+        "pages" | "act" | "chooseFile" => "page",
+        "inspect" | "read" | "children" | "wait" | "readElement" => "ui",
+        "capture" | "diff" => "snapshot",
+        "saved" | "saveAs" => "scripts",
+        "listWindows" | "readUI" | "waitForUI" => "window",
+        "observeScreen" | "readWindowText" => "screen",
+        "performUIAction" | "insertText" | "pointer" | "scroll" | "keyboard" => "input",
+        "startListening" | "readTranscript" => "audio",
+        "listApps" | "launchApp" | "readMenuBar" | "restoreWindow" | "paste" | "selectText" => {
+            "desktop"
+        }
+        other => other,
+    };
     let (_, heading) = TOPICS
         .iter()
-        .find(|(key, _)| *key == topic)
+        .find(|(key, _)| *key == chapter)
         .ok_or_else(|| format!("Unknown help topic {topic:?}. Available: {}", topics()))?;
     let start = format!("## {heading}\n");
     let (_, body) = REFERENCE

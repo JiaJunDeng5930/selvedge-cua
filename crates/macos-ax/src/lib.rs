@@ -134,7 +134,17 @@ pub fn list_windows(options: &Value) -> Result<Value, String> {
 /// Apply a native action or set a writable AXValue attribute. The target
 /// must be a live reference returned by read_ui.
 pub fn perform_ui_action(options: &Value) -> Result<Value, String> {
+    perform_ui_action_cancellable(options, || false)
+}
+
+pub fn perform_ui_action_cancellable(
+    options: &Value,
+    cancelled: impl Fn() -> bool + Send + 'static,
+) -> Result<Value, String> {
     let options: ActionOptions = decode(options, "performUIAction")?;
+    if options.expected_file_path.is_some() && options.action != "AXOpen" {
+        return Err("expectedFilePath requires AXOpen".into());
+    }
     let target = Target::parse(&options.target)?;
     submit(move |accessibility| {
         let retained = accessibility.target(target)?;
@@ -149,6 +159,29 @@ pub fn perform_ui_action(options: &Value) -> Result<Value, String> {
             if !native::settable(element, "AXValue").map_err(|error| error.to_string())? {
                 return Err("the target does not expose a writable AXValue".into());
             }
+            let web = native::is_web_editor(element).map_err(|e| e.to_string())?;
+            if web && !native::editor_focused(element).map_err(|e| e.to_string())? {
+                if !native::settable(element, "AXFocused").map_err(|e| e.to_string())? {
+                    return Err("The web editor does not expose writable AXFocused".into());
+                }
+                if cancelled() {
+                    return Err("Input was cancelled before focus".into());
+                }
+                native::focus_editor(element).map_err(|e| e.to_string())?;
+                let limit = std::time::Instant::now() + std::time::Duration::from_millis(350);
+                while !native::editor_focused(element).map_err(|e| e.to_string())? {
+                    if cancelled() || std::time::Instant::now() >= limit {
+                        return Err(
+                            "Web editor focus was not confirmed before value dispatch".into()
+                        );
+                    }
+                    thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+            let focused = web && native::editor_focused(element).map_err(|e| e.to_string())?;
+            if !accessibility::editor_value_dispatch(web, focused, cancelled()) {
+                return Err("Value dispatch cancelled or the web editor lost focus".into());
+            }
             native::set_value(element, value.as_cf()).map_err(|error| error.to_string())?;
         } else {
             // DEFENSE: An action advertised during readUI can disappear as
@@ -159,7 +192,23 @@ pub fn perform_ui_action(options: &Value) -> Result<Value, String> {
             {
                 return Err(format!("the target does not expose {}", options.action));
             }
-            native::perform_action(element, &options.action).map_err(|error| error.to_string())?;
+            if let Some(expected) = options.expected_file_path {
+                let same_file =
+                    native::matches_file_path(element, &expected).map_err(|e| e.to_string())?;
+                if !accessibility::file_open_dispatch(same_file, cancelled()) {
+                    return Err(
+                        "The action was cancelled or the file row changed before opening".into(),
+                    );
+                }
+                if let Err(error) = native::perform_action(element, &options.action) {
+                    return Ok(
+                        json!({"pid":pid,"target":target.name(),"action":options.action,"nativeError":error.to_string()}),
+                    );
+                }
+            } else {
+                native::perform_action(element, &options.action)
+                    .map_err(|error| error.to_string())?;
+            }
         }
         Ok(json!({ "pid": pid, "target": options.target, "action": options.action }))
     })
@@ -252,7 +301,9 @@ enum WindowSelection {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ActionOptions {
+    expected_file_path: Option<String>,
     target: String,
     action: String,
     value: Option<Value>,
@@ -443,7 +494,7 @@ impl Accessibility {
         Self {
             next_target: 0,
             reads: VecDeque::new(),
-            attributes: Attributes::new(|_| true),
+            attributes: Attributes::new(|name| !matches!(name, "filePath" | "filename")),
             timeout_configured: false,
         }
     }
@@ -765,15 +816,19 @@ impl<'a> TreeRead<'a> {
         let include_actions = self.fields.includes("actions");
         let include_settable = self.fields.includes("settable");
         if include_actions || include_settable {
-            let settable = native::settable(&element, "AXValue")?;
+            let settable = native::optional_metadata(native::settable(&element, "AXValue"))?;
             if include_actions {
-                let mut actions = native::actions(&element)?;
-                if settable {
-                    actions.push("AXSetValue".into());
+                let actions = native::optional_metadata(native::actions(&element))?;
+                if let Some(mut actions) = actions {
+                    if settable == Some(true) {
+                        actions.push("AXSetValue".into());
+                    }
+                    node.insert("actions".into(), json!(actions));
+                } else if settable == Some(true) {
+                    node.insert("actions".into(), json!(["AXSetValue"]));
                 }
-                node.insert("actions".into(), json!(actions));
             }
-            if include_settable {
+            if include_settable && let Some(settable) = settable {
                 node.insert("settable".into(), json!(settable));
             }
         }

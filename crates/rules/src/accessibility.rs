@@ -104,3 +104,46 @@ pub fn child_page_end(total: usize, offset: usize, limit: usize) -> usize {
         n(limit as u64),
     )) as usize
 }
+
+pub fn named_action_for(
+    complete: bool,
+    matches: u32,
+    enabled: bool,
+    supported: bool,
+    satisfied: bool,
+) -> &'static str {
+    use accessibility_rules::NamedAction;
+    match accessibility_rules::named_action_for(
+        boolean(complete),
+        n(matches.into()),
+        boolean(enabled),
+        boolean(supported),
+        boolean(satisfied),
+    ) {
+        NamedAction::IncompleteView => "incomplete or unavailable window",
+        NamedAction::MissingControl => "missing control",
+        NamedAction::AmbiguousControl => "ambiguous control",
+        NamedAction::DisabledControl => "disabled control",
+        NamedAction::UnsupportedAction => "unsupported action",
+        NamedAction::AlreadySatisfied => "skip",
+        NamedAction::SendNamedAction => "send",
+    }
+}
+
+pub fn editor_value_dispatch(web: bool, focused: bool, cancelled: bool) -> bool {
+    matches!(
+        accessibility_rules::editor_value_dispatch(
+            boolean(web),
+            boolean(focused),
+            boolean(cancelled)
+        ),
+        Bool::True
+    )
+}
+
+pub fn file_open_dispatch(same_file: bool, cancelled: bool) -> bool {
+    matches!(
+        accessibility_rules::file_open_dispatch(boolean(same_file), boolean(cancelled)),
+        Bool::True
+    )
+}

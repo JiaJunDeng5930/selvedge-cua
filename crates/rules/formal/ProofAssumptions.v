@@ -28,6 +28,8 @@ Print Assumptions ui_wait_decision_contract.
 Print Assumptions flow_dispatch_contract.
 Print Assumptions script_library_fits_contract.
 Print Assumptions child_page_end_contract.
+Print Assumptions sends_named_action_only_on_unique_live_control.
+Print Assumptions web_value_requires_live_focus.
 Print Assumptions pack_images_contract.
 Print Assumptions ObservationRules.small_overview_includes_all.
 Print Assumptions snapshot_cache_fits_contract.
@@ -58,3 +60,5 @@ Print Assumptions capture_stop_drains.
 Print Assumptions transcript_drain_respects_batches.
 Print Assumptions transcript_finalization_returns_prefix.
 Print Assumptions stopping_waits_for_finalization.
+
+Print Assumptions file_open_requires_current_path.
