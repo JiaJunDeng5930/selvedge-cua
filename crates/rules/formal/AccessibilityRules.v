@@ -87,3 +87,20 @@ Theorem authorize_insertion_contract role writable disabled focused :
   authorize_insertion role writable disabled focused = Insert <->
   role = true /\ writable = true /\ disabled = false /\ focused = true.
 Proof. destruct role, writable, disabled, focused; simpl; intuition discriminate. Qed.
+
+(* A local UI workflow can dispatch only against an observed, enabled row in
+   its window, with an advertised action and a remaining step budget. *)
+Definition flow_dispatch (ready visible enabled advertised : bool) (sent budget : N) :=
+  ready && visible && enabled && advertised && (sent <? budget).
+
+Theorem flow_dispatch_contract ready visible enabled advertised sent budget :
+  flow_dispatch ready visible enabled advertised sent budget = true <->
+  ready = true /\ visible = true /\ enabled = true /\ advertised = true /\ sent < budget.
+Proof. unfold flow_dispatch. rewrite !andb_true_iff, N.ltb_lt. tauto. Qed.
+
+Definition child_page_end (total offset limit : N) : N := N.min total (offset + limit).
+Theorem child_page_end_contract total offset limit :
+  offset < total -> 0 < limit ->
+  offset < child_page_end total offset limit <= total /\
+  child_page_end total offset limit <= offset + limit.
+Proof. unfold child_page_end. destruct (N.min_spec total (offset + limit)) as [[? ->]|[? ->]]; lia. Qed.

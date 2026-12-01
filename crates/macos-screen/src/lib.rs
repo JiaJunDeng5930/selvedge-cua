@@ -1,7 +1,7 @@
 use std::{num::NonZeroU32, time::Instant};
 
 use image::{DynamicImage, RgbaImage, imageops::FilterType};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 mod capture;
 mod observation;
@@ -10,7 +10,8 @@ mod scroll;
 pub use capture::{CaptureTarget, capture, pump_main_run_loop};
 pub use observation::{Observation, TimedFrame, summarize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct DesktopRect {
     pub x: f64,
     pub y: f64,
@@ -52,6 +53,39 @@ impl Frame {
 
     pub fn dimensions(&self) -> (u32, u32) {
         self.pixels.dimensions()
+    }
+
+    /// Isolate a region of this window in local logical points. Round outwards
+    /// to captured pixels and derive the output geometry from those same pixels.
+    pub fn crop_window(self, region: DesktopRect) -> Result<Self, String> {
+        region.validate()?;
+        if region.x < 0.0
+            || region.y < 0.0
+            || region.x + region.width > self.desktop.width
+            || region.y + region.height > self.desktop.height
+        {
+            return Err("crop must fit inside the captured window in window-local points".into());
+        }
+        let (width, height) = self.dimensions();
+        let sx = f64::from(width) / self.desktop.width;
+        let sy = f64::from(height) / self.desktop.height;
+        let x = (region.x * sx).floor() as u32;
+        let y = (region.y * sy).floor() as u32;
+        let right = (((region.x + region.width) * sx).ceil() as u32).min(width);
+        let bottom = (((region.y + region.height) * sy).ceil() as u32).min(height);
+        if x >= right || y >= bottom {
+            return Err("crop contains no captured pixels".into());
+        }
+        let area = PixelRect {
+            x,
+            y,
+            width: right - x,
+            height: bottom - y,
+        };
+        let desktop = self.desktop_area(area);
+        let pixels =
+            image::imageops::crop_imm(&self.pixels, x, y, area.width, area.height).to_image();
+        Self::new(pixels, desktop, self.captured_at)
     }
 
     pub fn limit_resolution(mut self, maximum: NonZeroU32) -> Self {

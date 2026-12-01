@@ -1,6 +1,6 @@
 use crate::{
     accessibility_rules::{self, Insertion},
-    convert::{boolean, n},
+    convert::{boolean, n, number},
     corelib::init::datatypes::Bool,
 };
 
@@ -74,4 +74,33 @@ pub fn authorize_background_insertion(
         Insertion::NotEditable => Err("the target is not an enabled editable text control"),
         Insertion::NotFocused => Err("the target does not have keyboard focus"),
     }
+}
+
+pub fn flow_dispatch(
+    ready: bool,
+    visible: bool,
+    enabled: bool,
+    advertised: bool,
+    sent: u32,
+    budget: u32,
+) -> bool {
+    matches!(
+        accessibility_rules::flow_dispatch(
+            boolean(ready),
+            boolean(visible),
+            boolean(enabled),
+            boolean(advertised),
+            n(sent.into()),
+            n(budget.into())
+        ),
+        Bool::True
+    )
+}
+
+pub fn child_page_end(total: usize, offset: usize, limit: usize) -> usize {
+    number(&accessibility_rules::child_page_end(
+        n(total as u64),
+        n(offset as u64),
+        n(limit as u64),
+    )) as usize
 }

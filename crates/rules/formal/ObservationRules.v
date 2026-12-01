@@ -364,3 +364,39 @@ Proof.
       eauto 10.
     + exact selected_best.
 Qed.
+
+(* Keep explicit snapshots available for later queries within a bounded
+   connection. The oldest capture is evicted before inserting a new one. *)
+Definition snapshot_cache_fits (count bytes : N) : bool :=
+  (count <=? 8)%N && (bytes <=? 8388608)%N.
+
+Theorem snapshot_cache_fits_contract count bytes :
+  snapshot_cache_fits count bytes = true <-> (count <= 8 /\ bytes <= 8388608)%N.
+Proof. unfold snapshot_cache_fits. now rewrite Bool.andb_true_iff, !N.leb_le. Qed.
+
+(* The adapter compares complete projected rows and computes suffix alignment
+   lengths. A kept pair consumes both sides only on equality. Every other
+   nonterminal step reports exactly one existing row as an edit. *)
+Inductive row_alignment := EndRows | KeepPair | RemoveBefore | InsertAfter.
+Definition row_alignment_step (left right equal prefer_left : bool) :=
+  match left, right with
+  | false, false => EndRows
+  | true, false => RemoveBefore
+  | false, true => InsertAfter
+  | true, true => if equal then KeepPair else if prefer_left then RemoveBefore else InsertAfter
+  end.
+Theorem row_alignment_step_contract left right equal prefer :
+  (row_alignment_step left right equal prefer = EndRows <-> left = false /\ right = false) /\
+  (row_alignment_step left right equal prefer = KeepPair <-> left = true /\ right = true /\ equal = true) /\
+  (row_alignment_step left right equal prefer = RemoveBefore -> left = true) /\
+  (row_alignment_step left right equal prefer = InsertAfter -> right = true).
+Proof. destruct left, right, equal, prefer; simpl; intuition discriminate. Qed.
+
+(* Show every observed field on a small form. Bound examples per role once
+   a window is large enough for an outline to be useful. *)
+Definition overview_sample_limit (observed : N) : N :=
+  if observed <=? 24 then observed else 3.
+
+Theorem small_overview_includes_all observed :
+  observed <= 24 -> overview_sample_limit observed = observed.
+Proof. intros H. unfold overview_sample_limit. now apply N.leb_le in H; rewrite H. Qed.

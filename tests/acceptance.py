@@ -79,8 +79,8 @@ class Client:
     def request(self, method, params):
         return self.wait(self.start(method, params))
 
-    def run(self, code, *, expect_error=False):
-        response = self.request("tools/call", {"name": "run", "arguments": {"code": code}})
+    def run(self, code, *, expect_error=False, **arguments):
+        response = self.request("tools/call", {"name": "run", "arguments": {"code": code, **arguments}})
         assert response.get("isError", False) == expect_error, response["content"][0]
         return response["structuredContent"], response["content"]
 
@@ -89,6 +89,10 @@ def protocol(client):
     tools = client.request("tools/list", {})["tools"]
     assert [tool["name"] for tool in tools] == ["run"]
     description = tools[0]["description"]
+    assert "ui.read" in description and "help(" in description
+    for topic in ("ui", "snapshot", "flow", "scripts", "window", "input", "screen", "tree", "audio", "desktop", "result"):
+        assert client.run(f"return help('{topic}')")[0]["result"].startswith("## ")
+    description = client.run("return help('all')")[0]["result"]
     assert "`maxNodes` is an integer from 1 to 500" in description
     assert "`position` is `{x,y}` and `size` is `{width,height}`" in description
     assert all(f"`desktop.{method}(" in description for method in (
@@ -117,6 +121,12 @@ def protocol(client):
     result, _ = client.run("throw new Error('intentional failure')", expect_error=True)
     assert "intentional failure" in result["error"], result
     assert client.run("return 42;")[0]["result"] == 42
+    client.run("return args.price * args.qty", args={"price": 2, "qty": 3}, saveAs="total")
+    client.run("throw Error('replacement failed')", saveAs="total", expect_error=True)
+    assert client.run("return await saved('total', {price:3,qty:5})")[0]["result"] == 15
+    client.run("return 1", saveAs="bad/name", expect_error=True)
+    for scope in ("{windowId:null}", "{pid:false}", "{target:null}", "{snapshot:''}"):
+        client.run(f"return await ui.read({scope})", expect_error=True)
     result, _ = client.run('return await readUI({fields:["typo"]});', expect_error=True)
     assert "Unknown readUI field: typo" in result["error"], result
     result, _ = client.run('return await waitForUI({timeoutMs:0}, () => true);', expect_error=True)
@@ -385,6 +395,36 @@ def desktop(client, fixture, fixture_binary, log_path, concurrent_binary, helper
         assert time.monotonic() < end, "AppKit fixture did not expose its background window"
         time.sleep(.1)
     assert ui["window"]["windowId"] == window_id, window_id
+    first = result(client, f"return await ui.inspect({{windowId:{window_id}}})")
+    snapshot = first["snapshot"]
+    assert snapshot and any(group["role"] == "AXButton" for group in first["groups"]), first
+    if first["nodes"] <= 24:
+        assert all(len(group["samples"]) == group["count"] for group in first["groups"])
+    query = {"snapshot": snapshot, "role": "AXButton", "name": "Fixture button"}
+    rows = result(client, f"return (await ui.read({json.dumps(query)})).rows")
+    assert len(rows) == 1 and "AXPress" in rows[0]["actions"], rows
+    branch = result(client, f"return await ui.read({{target:{json.dumps(rows[0]['target'])},maxDepth:0}})")
+    assert branch["rows"][0]["name"] == "Fixture button", branch
+    delta = result(client, f"""
+        const b = await ui.capture({{windowId:{window_id}}});
+        return ui.diff({json.dumps(snapshot)}, b.snapshot, {{role:"AXButton"}});
+    """)
+    assert delta["changes"] == [] and delta["total"] == 0, delta
+    client.run(f"""
+        for (let i=0; i<8; ++i) await ui.capture({{windowId:{window_id},maxNodes:1}});
+        throw Error("discard this batch");
+    """, expect_error=True)
+    assert result(client, f"return (await ui.read({json.dumps(query)})).total") == 1
+    client.run(f"""
+        for (let i=0; i<8; ++i) await ui.capture({{windowId:{window_id},maxNodes:1}});
+    """)
+    client.run(f"return await ui.read({json.dumps(query)})", expect_error=True)
+    crop, content = client.run(f"""
+        await observeScreen({{target:{{windowId:{window_id}}},crop:{{x:16,y:24,width:32,height:24}}}});
+    """)
+    rect = crop["observations"][0]["viewport"]["desktopRect"]
+    assert rect["width"] == 32 and rect["height"] == 24 and screenshot(content, 0)[0] >= 32
+    assert desktop_state() == before
     compact = result(client, f"""
         const ui = await readUI({{pid:{pid}, fields:["title"]}});
         const all = node => [node, ...node.children.flatMap(all)];
@@ -413,7 +453,7 @@ def desktop(client, fixture, fixture_binary, log_path, concurrent_binary, helper
             pid:{pid}, events:[{{key:'ShiftLeft', down:true}}], hold:true
         }});
         const a = await pointer({{
-            position:t=>({{x:{x+70}+t/3,y:{y+135}+t*t/3600}}),
+            path:Array.from({{length:16}},(_,i)=>[{x+70}+i*20/3,{y+135}+(i*20)**2/3600]),
             durationMs:300, windowId:{window_id}, buttons:[0], operation:shift.operation, hold:true
         }});
         const mid = await readUI({{pid:{pid}}});
@@ -450,7 +490,8 @@ def desktop(client, fixture, fixture_binary, log_path, concurrent_binary, helper
     assert [e["strokes"] for e in events("undo")] == [0], log_path.read_text()
 
     desktop_text(client, pid, events)
-    assert desktop_state() == before, "Text selection or paste changed foreground or hardware cursor"
+    after = desktop_state()
+    assert after == before, ("Desktop changed during text selection or paste", before, after)
 
     value = result(client, f"""
         const read = () => readUI({{pid:{pid}}});

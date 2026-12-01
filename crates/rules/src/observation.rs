@@ -50,3 +50,31 @@ pub fn pack_images(budget: usize, candidates: &[Vec<(usize, u64)>]) -> Option<Ve
         Option_1::None => None,
     }
 }
+
+pub fn snapshot_cache_fits(count: usize, bytes: usize) -> bool {
+    matches!(
+        observation_rules::snapshot_cache_fits(n(count as u64), n(bytes as u64)),
+        Bool::True
+    )
+}
+
+pub fn row_alignment_step(left: bool, right: bool, equal: bool, prefer_left: bool) -> &'static str {
+    use observation_rules::RowAlignment;
+    match observation_rules::row_alignment_step(
+        boolean(left),
+        boolean(right),
+        boolean(equal),
+        boolean(prefer_left),
+    ) {
+        RowAlignment::EndRows => "end",
+        RowAlignment::KeepPair => "keep",
+        RowAlignment::RemoveBefore => "before",
+        RowAlignment::InsertAfter => "after",
+    }
+}
+
+pub fn overview_sample_limit(observed: u32) -> u32 {
+    number(&observation_rules::overview_sample_limit(
+        n(observed.into()),
+    )) as u32
+}

@@ -13,7 +13,7 @@ Print Assumptions explicit_hold_preserves.
 Print Assumptions failure_releases_all.
 Print Assumptions new_pointer_presses_contract.
 
-Require Import Schedule ObservationRules AccessibilityRules.
+Require Import Schedule ObservationRules AccessibilityRules RunRules.
 Print Assumptions sample_times_contract.
 Print Assumptions sample_times_single.
 Print Assumptions group_frames_preserves_latest.
@@ -25,7 +25,13 @@ Print Assumptions choose_window_geometry_contract.
 Print Assumptions choose_window_title_contract.
 Print Assumptions window_restore_request_contract.
 Print Assumptions ui_wait_decision_contract.
+Print Assumptions flow_dispatch_contract.
+Print Assumptions script_library_fits_contract.
+Print Assumptions child_page_end_contract.
 Print Assumptions pack_images_contract.
+Print Assumptions ObservationRules.small_overview_includes_all.
+Print Assumptions snapshot_cache_fits_contract.
+Print Assumptions row_alignment_step_contract.
 
 Require Import Requirement.
 Print Assumptions transient_keeps_full_a_b_a.

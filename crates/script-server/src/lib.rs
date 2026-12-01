@@ -1,7 +1,7 @@
 //! MCP transport and the lifetime of one JavaScript invocation.
 #![forbid(unsafe_code)]
 
-use std::{error::Error, future::Future, io, sync::Arc};
+use std::{collections::BTreeMap, error::Error, future::Future, io, sync::Arc};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use rmcp::{
@@ -17,7 +17,9 @@ use serde_json::Value;
 use tokio::sync::{Mutex, oneshot};
 use tokio_util::sync::CancellationToken;
 
+mod help;
 mod script;
+mod session;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operation {
@@ -25,6 +27,7 @@ pub enum Operation {
     StartListening,
     ReadTranscript,
     ReadUi,
+    ReadElement,
     ListWindows,
     Pointer,
     Keyboard,
@@ -97,14 +100,47 @@ pub trait Desktop: Send + Sync + 'static {
 
 struct Server<D> {
     desktop: Arc<D>,
-    invocation: Arc<Mutex<()>>,
+    invocation: Arc<Mutex<session::Session>>,
     tools: ToolRouter<Self>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
 struct Run {
     /// Body of an async JavaScript function. Use await and return.
     code: String,
+    /// Optional JSON argument available as args.
+    #[serde(default)]
+    args: Value,
+    /// Remember this body under this name after successful execution.
+    save_as: Option<String>,
+}
+
+impl Run {
+    fn validate_save(&self, library: &BTreeMap<String, String>) -> Result<(), &'static str> {
+        let Some(name) = self.save_as.as_deref() else {
+            return Ok(());
+        };
+        if name.is_empty()
+            || name.len() > 64
+            || !name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+        {
+            return Err("saveAs requires 1–64 ASCII letters, digits, underscores or hyphens");
+        }
+        let count = library.len() + usize::from(!library.contains_key(name));
+        let bytes = library
+            .iter()
+            .filter(|(key, _)| key.as_str() != name)
+            .map(|(_, body)| body.len())
+            .sum::<usize>()
+            + self.code.len();
+        if !selvedge_rules::run::script_library_fits(count, bytes) {
+            return Err("Saved scripts exceed 64 names or 256 KiB of source");
+        }
+        Ok(())
+    }
 }
 
 fn selvedge_icons() -> Vec<Icon> {
@@ -118,10 +154,10 @@ fn selvedge_icons() -> Vec<Icon> {
 
 #[tool_router(router = tools)]
 impl<D: Desktop> Server<D> {
-    #[tool(description = include_str!("run-api.md"), icons = selvedge_icons())]
+    #[tool(description = include_str!("run-guide.md"), icons = selvedge_icons())]
     async fn run(
         &self,
-        Parameters(Run { code }): Parameters<Run>,
+        Parameters(run): Parameters<Run>,
         context: RequestContext<RoleServer>,
     ) -> CallToolResult {
         let desktop = Arc::clone(&self.desktop);
@@ -131,12 +167,29 @@ impl<D: Desktop> Server<D> {
         // The MCP request may disappear while native input is in flight. The
         // invocation keeps ownership of serialization and cleanup in that case.
         let execution = tokio::spawn(async move {
-            let _invocation = tokio::select! {
+            let mut session = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => return script::Output::failed("Script was cancelled"),
                 lock = invocation.lock() => lock,
             };
-            script::execute(desktop, code, cancel).await
+            if let Err(error) = run.validate_save(&session.scripts) {
+                return script::Output::failed(error);
+            }
+            let save = run.save_as.map(|name| (name, run.code.clone()));
+            let pending = session.begin();
+            let output =
+                script::execute(desktop, run.code, run.args, pending.clone(), cancel).await;
+            if output.successful() {
+                session.snapshots = pending
+                    .snapshots
+                    .lock()
+                    .expect("snapshot cache lock")
+                    .clone();
+                if let Some((name, body)) = save {
+                    Arc::make_mut(&mut session.scripts).insert(name, body);
+                }
+            }
+            output
         });
         match execution.await {
             Ok(output) => output.into_tool_result(),
@@ -155,17 +208,14 @@ impl<D: Desktop> ServerHandler for Server<D> {
                     .with_icons(selvedge_icons()),
             )
             .with_instructions(
-                "Use run({code}) with an async JavaScript function body. Find background \
-                 windows with listWindows({bundleId}), then readUI({windowId}). Use the \
-                 desktop namespace for app discovery and launch, menu bars, text selection and paste. \
-                 The run tool description contains the JavaScript API reference.",
+                "Use run({code}) to work in a macOS window. Start with ui.inspect({windowId}); listWindows({bundleId}) discovers unknown windows. Batch known steps and verify the app's result. Use help() for the API.",
             )
     }
 }
 
 pub async fn serve(desktop: impl Desktop) -> Result<(), Box<dyn Error + Send + Sync>> {
     let desktop = Arc::new(desktop);
-    let invocation = Arc::new(Mutex::new(()));
+    let invocation = Arc::new(Mutex::new(session::Session::default()));
     let server = Server {
         desktop: Arc::clone(&desktop),
         invocation: Arc::clone(&invocation),

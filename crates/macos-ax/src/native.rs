@@ -201,12 +201,21 @@ pub fn child_count(element: &AXUIElement) -> Result<usize, Error> {
     }
 }
 
-pub fn children(element: &AXUIElement, limit: usize) -> Result<Option<Vec<Element>>, Error> {
+pub fn children(
+    element: &AXUIElement,
+    offset: usize,
+    limit: usize,
+) -> Result<Option<Vec<Element>>, Error> {
     let name = CFString::from_str("AXChildren");
     let mut children = ptr::null();
     // SAFETY: The pointer points to initialized, writable space for the result.
     let error = unsafe {
-        element.copy_attribute_values(&name, 0, limit as isize, NonNull::from(&mut children))
+        element.copy_attribute_values(
+            &name,
+            offset as isize,
+            limit as isize,
+            NonNull::from(&mut children),
+        )
     };
     match error {
         // DEFENSE: The application can remove children between the count and

@@ -59,6 +59,52 @@ pub fn read_ui(options: &Value) -> Result<Value, String> {
     })
 }
 
+/// Read a fresh subtree rooted at a previously observed native AX identity.
+pub fn read_element(options: &Value) -> Result<Value, String> {
+    #[derive(Deserialize)]
+    struct Request {
+        target: String,
+        page: Option<ChildPage>,
+        #[serde(flatten)]
+        tree: TreeOptions,
+    }
+    let options: Request = decode(options, "readElement")?;
+    let target = Target::parse(&options.target)?;
+    if let Some(page) = &options.page
+        && (!(1..=500).contains(&page.limit)
+            || options.tree.max_depth.is_some()
+            || options.tree.max_nodes.is_some())
+    {
+        return Err(
+            "A direct child page takes a limit from 1 to 500, without tree traversal limits".into(),
+        );
+    }
+    let (limits, fields) = options.tree.validate("readElement")?;
+    submit(move |accessibility| {
+        let retained = accessibility.target(target)?;
+        let element = retained.element.clone();
+        let application = retained.application.clone();
+        let pid = application.processIdentifier();
+        let mut read = TreeRead::new(
+            application,
+            &mut accessibility.next_target,
+            &accessibility.attributes,
+            limits,
+            fields,
+            None,
+        );
+        let result = if let Some(page) = options.page {
+            read.child_page(element, pid, page)?
+        } else {
+            let root = read.tree(element, 0).map_err(|error| error.to_string())?;
+            json!({ "pid": pid, "root": root, "truncated": read.truncated })
+        };
+        let targets = read.targets;
+        accessibility.retain_targets(targets);
+        Ok(result)
+    })
+}
+
 /// List normal compositor windows of an application without changing focus.
 pub fn list_windows(options: &Value) -> Result<Value, String> {
     let options: ListOptions = decode(options, "listWindows")?;
@@ -229,7 +275,8 @@ impl ReadFields {
     fn new(function: &str, fields: Option<Vec<String>>) -> Result<Self, String> {
         if let Some(fields) = &fields {
             for field in fields {
-                if !matches!(field.as_str(), "actions" | "settable") && !native::is_attribute(field)
+                if !matches!(field.as_str(), "actions" | "settable" | "childCount")
+                    && !native::is_attribute(field)
                 {
                     return Err(format!("Unknown {function} field: {field}"));
                 }
@@ -637,6 +684,13 @@ fn frontmost_application() -> Result<Retained<NSRunningApplication>, String> {
         .ok_or_else(|| "no application currently receives keyboard events".into())
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChildPage {
+    offset: usize,
+    limit: usize,
+}
+
 struct TreeRead<'a> {
     application: Retained<NSRunningApplication>,
     next_target: &'a mut u64,
@@ -736,12 +790,57 @@ impl<'a> TreeRead<'a> {
         Ok(node)
     }
 
+    fn child_page(&mut self, element: Element, pid: i32, page: ChildPage) -> Result<Value, String> {
+        let count = native::child_count(&element).map_err(|e| e.to_string())?;
+        if page.offset > count {
+            return Err("Child offset exceeds the current list size".into());
+        }
+        let end = accessibility::child_page_end(count, page.offset, page.limit);
+        let parent = self
+            .describe_live(element.clone(), false)
+            .map_err(|e| e.to_string())?;
+        let mut children = Vec::with_capacity(end - page.offset);
+        if end > page.offset {
+            let elements = native::children(&element, page.offset, end - page.offset)
+                .map_err(|e| e.to_string())?
+                .ok_or("The direct child list changed during the read")?;
+            for child in elements {
+                let mut row = self
+                    .describe_live(child.clone(), false)
+                    .map_err(|e| e.to_string())?;
+                if self.fields.0.is_some() && self.fields.includes("childCount") {
+                    row.insert(
+                        "childCount".into(),
+                        json!(native::child_count(&child).map_err(|e| e.to_string())?),
+                    );
+                }
+                children.push(row);
+            }
+        }
+        if children.len() != end - page.offset
+            || native::child_count(&element).map_err(|e| e.to_string())? != count
+        {
+            return Err("The direct child list changed during the read".into());
+        }
+        Ok(
+            json!({"pid":pid, "parent":parent["target"], "children":children,
+            "total":count, "nextOffset":(end < count).then_some(end)}),
+        )
+    }
+
     fn tree(&mut self, element: Element, depth: usize) -> Result<Option<Value>, native::Error> {
         let Some(mut node) = self.describe(element.clone(), depth == 0)? else {
             return Ok(None);
         };
         self.remaining -= 1;
-        match self.descendants(&element, depth) {
+        let count = native::child_count(&element);
+        if let Ok(count) = count
+            && self.fields.0.is_some()
+            && self.fields.includes("childCount")
+        {
+            node.insert("childCount".into(), json!(count));
+        }
+        match count.and_then(|count| self.descendants(&element, depth, count)) {
             Ok(children) => node.insert("children".into(), Value::Array(children)),
             // DEFENSE: A node can vanish after its attributes were read and
             // before the descendant query reaches the application.
@@ -758,8 +857,8 @@ impl<'a> TreeRead<'a> {
         &mut self,
         element: &Element,
         depth: usize,
+        count: usize,
     ) -> Result<Vec<Value>, native::Error> {
-        let count = native::child_count(element)?;
         if count == 0 {
             return Ok(Vec::new());
         }
@@ -767,7 +866,7 @@ impl<'a> TreeRead<'a> {
             self.truncated = true;
             return Ok(Vec::new());
         }
-        let Some(elements) = native::children(element, self.remaining.min(count))? else {
+        let Some(elements) = native::children(element, 0, self.remaining.min(count))? else {
             self.truncated = true;
             return Ok(Vec::new());
         };

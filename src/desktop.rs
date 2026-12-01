@@ -112,6 +112,9 @@ impl Desktop {
         let interval = observation.interval(duration)?;
         let budget = observation.budget()?;
         let target = screen::CaptureTarget::from_options(&options)?;
+        if observation.crop.is_some() && !target.is_window() {
+            return Err("crop requires a window capture target".into());
+        }
         if permission.protected() && !target.is_window() {
             return Err("Locked Use screenshots require a windowId".into());
         }
@@ -140,7 +143,15 @@ impl Desktop {
                 return Err("Screen observation was cancelled".into());
             }
             let request = target;
-            let frame = blocking(move || request.capture()).await?;
+            let crop = observation.crop;
+            let frame = blocking(move || {
+                let frame = request.capture()?;
+                match crop {
+                    Some(region) => frame.crop_window(region),
+                    None => Ok(frame),
+                }
+            })
+            .await?;
             let input_epoch = if observation.preserve_input_boundaries
                 && before != self.input.observation_epoch()
             {
@@ -214,6 +225,7 @@ impl selvedge_script_server::Desktop for Desktop {
         };
         match name {
             Operation::ReadUi
+            | Operation::ReadElement
             | Operation::ListWindows
             | Operation::ListApps
             | Operation::LaunchApp
@@ -251,6 +263,15 @@ impl selvedge_script_server::Desktop for Desktop {
                 ui["atMs"] = json!(self.clock.elapsed().as_secs_f64() * 1000.0);
                 ui["input"] = self.input.snapshot();
                 ui
+            }
+            Operation::ReadElement => {
+                blocking(move || {
+                    if cancel.is_cancelled() {
+                        return Err("Reading the element was cancelled".into());
+                    }
+                    selvedge_macos_ax::read_element(&options)
+                })
+                .await?
             }
             Operation::ListWindows => {
                 blocking(move || {
@@ -462,6 +483,7 @@ struct Observation {
     interval_ms: Option<f64>,
     image_budget: Option<usize>,
     max_dimension: Option<NonZeroU32>,
+    crop: Option<screen::DesktopRect>,
     #[serde(default)]
     preserve_input_boundaries: bool,
 }

@@ -43,6 +43,10 @@ impl Output {
         }
     }
 
+    pub(crate) fn successful(&self) -> bool {
+        self.result.is_ok()
+    }
+
     pub(crate) fn into_tool_result(self) -> CallToolResult {
         let mut result = match self.result {
             Ok(result) => CallToolResult::structured(json!({
@@ -126,6 +130,7 @@ impl<D: Desktop> Invocation<D> {
             Operation::ObserveScreen
             | Operation::ReadTranscript
             | Operation::ReadUi
+            | Operation::ReadElement
             | Operation::ListWindows
             | Operation::ListApps
             | Operation::ReadMenuBar => None,
@@ -233,6 +238,8 @@ impl<D: Desktop> Invocation<D> {
 pub(crate) async fn execute<D: Desktop>(
     desktop: Arc<D>,
     code: String,
+    args: Value,
+    session: crate::session::RunContext,
     cancel: CancellationToken,
 ) -> Output {
     let invocation = Arc::new(Invocation {
@@ -245,7 +252,7 @@ pub(crate) async fn execute<D: Desktop>(
     let mut result = tokio::select! {
         biased;
         _ = cancel.cancelled() => Err("Script was cancelled".into()),
-        result = timeout_at(end, evaluate(Arc::clone(&invocation), code, deadline)) => {
+        result = timeout_at(end, evaluate(Arc::clone(&invocation), code, args, session, deadline)) => {
             // The QuickJS interrupt can return before the async timer is polled.
             if deadline <= Instant::now() {
                 Err("Script exceeded its 60 second deadline".into())
@@ -295,6 +302,8 @@ pub(crate) async fn execute<D: Desktop>(
 async fn evaluate<D: Desktop>(
     invocation: Arc<Invocation<D>>,
     code: String,
+    args: Value,
+    session: crate::session::RunContext,
     deadline: Instant,
 ) -> Reply {
     let runtime = AsyncRuntime::new().map_err(|error| error.to_string())?;
@@ -310,7 +319,17 @@ async fn evaluate<D: Desktop>(
         .map_err(|error| error.to_string())?;
     context
         .async_with(async move |ctx| {
-            bind(&ctx, invocation).catch(&ctx).map_err(script_error)?;
+            bind(&ctx, invocation, session)
+                .catch(&ctx)
+                .map_err(script_error)?;
+            let args = ctx
+                .json_parse(args.to_string())
+                .catch(&ctx)
+                .map_err(script_error)?;
+            ctx.globals()
+                .set("args", args)
+                .catch(&ctx)
+                .map_err(script_error)?;
             let source = format!("(async () => {{\n{code}\n}})()");
             let promise: Promise = ctx.eval(source).catch(&ctx).map_err(script_error)?;
             let result = promise
@@ -344,13 +363,41 @@ fn script_error(error: CaughtError<'_>) -> OperationError {
     }
 }
 
-fn bind<'js, D: Desktop>(ctx: &Ctx<'js>, invocation: Arc<Invocation<D>>) -> rquickjs::Result<()> {
+fn bind<'js, D: Desktop>(
+    ctx: &Ctx<'js>,
+    invocation: Arc<Invocation<D>>,
+    session: crate::session::RunContext,
+) -> rquickjs::Result<()> {
     let globals = ctx.globals();
+    let help = Function::new(
+        ctx.clone(),
+        |ctx: Ctx<'js>, topic: rquickjs::function::Opt<String>| {
+            crate::help::reference(topic.0).map_err(|error| Exception::throw_type(&ctx, &error))
+        },
+    )?;
+    globals.set("help", help)?;
+    let library = session.scripts;
+    let lookup = Function::new(ctx.clone(), move |ctx: Ctx<'js>, name: String| {
+        library.get(&name).cloned().ok_or_else(|| {
+            Exception::throw_reference(&ctx, "Unknown saved script on this connection")
+        })
+    })?;
+    let make_saved: Function = ctx.eval(
+        r#"(lookup => {
+        const cache = new Map(), AsyncFunction = (async () => {}).constructor;
+        return async (name, args = null) => {
+            if (!cache.has(name)) cache.set(name, new AsyncFunction("args", lookup(name)));
+            return cache.get(name)(args);
+        };
+    })"#,
+    )?;
+    globals.set("saved", make_saved.call::<_, Function>((lookup,))?)?;
     for (name, operation) in [
         ("observeScreen", Operation::ObserveScreen),
         ("startListening", Operation::StartListening),
         ("readTranscript", Operation::ReadTranscript),
         ("readUI", Operation::ReadUi),
+        ("readElement", Operation::ReadElement),
         ("listWindows", Operation::ListWindows),
         ("pointer", Operation::Pointer),
         ("keyboard", Operation::Keyboard),
@@ -396,9 +443,56 @@ fn bind<'js, D: Desktop>(ctx: &Ctx<'js>, invocation: Arc<Invocation<D>>) -> rqui
             UiWaitDecision::ReadAgain => None,
         },
     )?;
-    let wait: Function =
-        make_wait.call((globals.get::<_, Function>("readUI")?, now, delay, decide))?;
+    let wait: Function = make_wait.call((
+        globals.get::<_, Function>("readUI")?,
+        now.clone(),
+        delay.clone(),
+        decide.clone(),
+    ))?;
     globals.set("waitForUI", wait)?;
+    let make_ui: Function = ctx.eval(include_str!("ui.js"))?;
+    let dispatch = Function::new(ctx.clone(), selvedge_rules::accessibility::flow_dispatch)?;
+    let build_wait = Function::new(ctx.clone(), {
+        let now = now.clone();
+        let delay = delay.clone();
+        let decide = decide.clone();
+        move |reader: Function<'js>| {
+            make_wait.call::<_, Function>((reader, now.clone(), delay.clone(), decide.clone()))
+        }
+    })?;
+    let snapshots = session.snapshots;
+    let writer = Arc::clone(&snapshots);
+    let remember = Function::new(ctx.clone(), move |ctx: Ctx<'js>, json: String| {
+        writer
+            .lock()
+            .expect("snapshot cache lock")
+            .insert(json)
+            .map_err(|message| Exception::throw_range(&ctx, message))
+    })?;
+    let recall = Function::new(ctx.clone(), move |ctx: Ctx<'js>, id: String| {
+        let json = snapshots
+            .lock()
+            .expect("snapshot cache lock")
+            .get(&id)
+            .map_err(|message| Exception::throw_reference(&ctx, message))?;
+        ctx.json_parse(json.as_bytes())
+    })?;
+    let make_diff: Function = ctx.eval(include_str!("ui-diff.js"))?;
+    let align = Function::new(ctx.clone(), selvedge_rules::observation::row_alignment_step)?;
+    let diff: Function = make_diff.call((align,))?;
+    let overview_limit = Function::new(
+        ctx.clone(),
+        selvedge_rules::observation::overview_sample_limit,
+    )?;
+    let ui: Object = make_ui.call((
+        globals.get::<_, Function>("readUI")?,
+        globals.get::<_, Function>("readElement")?,
+        build_wait,
+        dispatch,
+        globals.get::<_, Function>("performUIAction")?,
+        vec![remember, recall, diff, overview_limit],
+    ))?;
+    globals.set("ui", ui)?;
     let desktop = Object::new(ctx.clone())?;
     for (name, operation) in [
         ("listApps", Operation::ListApps),
