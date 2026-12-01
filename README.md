@@ -35,6 +35,9 @@ identities with their usual lifetimes. Each call starts with a fresh JavaScript 
 The [script reference](crates/script-server/src/run-api.md) gives the scope and limits.
 The [agent efficiency study](docs/research/agent-efficiency.md) traces the design to actual
 Codex sessions and compares complete tasks on the same macOS windows.
+The [everyday task study](docs/research/everyday-agent-efficiency.md) measures
+reading decisions, form review and transfers between windows, including model
+tokens, time between calls and the results actually stored by the applications.
 
 ## Plaster sphere sketch comparison
 

@@ -1,0 +1,1275 @@
+{
+  "baseline": "83e2f9c",
+  "implementation": "0835f6a",
+  "installedExecutableSha256": "ddbc0ccb70641b89f6e1ffeb979d87b09d38a0d17ca54d0120ff93d4436d4398",
+  "historyResponseColumns": [
+    "responses",
+    "inputIncludingCache",
+    "uncachedInput",
+    "output"
+  ],
+  "historicalTurns": {
+    "reading": {
+      "turns": [
+        1,
+        2,
+        3
+      ],
+      "activeSeconds": 5648.4,
+      "toolSeconds": 2809.2,
+      "explicitWaitSeconds": 1585.1,
+      "responses": {
+        "other tools": [
+          42,
+          7158683,
+          56219,
+          7688
+        ],
+        "Selvedge/host observe/discover": [
+          33,
+          4135276,
+          32876,
+          12635
+        ],
+        "Selvedge/host action or mixed": [
+          46,
+          6151016,
+          60520,
+          21317
+        ],
+        "Selvedge/host helper/other": [
+          133,
+          30223548,
+          123068,
+          32046
+        ],
+        "Codex CUA helper/other": [
+          73,
+          16644410,
+          66618,
+          9861
+        ],
+        "Codex CUA action or mixed": [
+          2,
+          331099,
+          3035,
+          732
+        ],
+        "Codex CUA observe/discover": [
+          8,
+          1754675,
+          4531,
+          1295
+        ],
+        "yield/wait": [
+          98,
+          24151867,
+          47675,
+          4958
+        ],
+        "no tool call": [
+          3,
+          814873,
+          1945,
+          890
+        ]
+      },
+      "toolCounts": {
+        "other tools": 42,
+        "Selvedge/host observe/discover": 33,
+        "Selvedge/host action or mixed": 46,
+        "Selvedge/host helper/other": 133,
+        "Codex CUA helper/other": 73,
+        "Codex CUA action or mixed": 2,
+        "Codex CUA observe/discover": 8,
+        "yield/wait": 98
+      },
+      "callSeconds": {
+        "Codex CUA action or mixed": 4.3,
+        "Codex CUA helper/other": 93.9,
+        "Codex CUA observe/discover": 16.2,
+        "Selvedge/host action or mixed": 199.5,
+        "Selvedge/host helper/other": 675.4,
+        "Selvedge/host observe/discover": 107.2,
+        "other tools": 127.6,
+        "yield/wait": 1585.1
+      }
+    },
+    "applicationAndPicker": {
+      "turns": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "activeSeconds": 1727.9,
+      "toolSeconds": 95.3,
+      "explicitWaitSeconds": 24.6,
+      "responses": {
+        "other tools": [
+          10,
+          761453,
+          56045,
+          3389
+        ],
+        "Selvedge/host observe/discover": [
+          17,
+          1361945,
+          19481,
+          6200
+        ],
+        "Selvedge/host action or mixed": [
+          51,
+          4535942,
+          96134,
+          40913
+        ],
+        "Selvedge/host helper/other": [
+          3,
+          211549,
+          2909,
+          1147
+        ],
+        "no tool call": [
+          13,
+          1522606,
+          13998,
+          5143
+        ],
+        "Codex CUA helper/other": [
+          2,
+          211664,
+          1488,
+          303
+        ],
+        "Codex CUA action or mixed": [
+          1,
+          113250,
+          16226,
+          695
+        ],
+        "Codex CUA observe/discover": [
+          1,
+          113987,
+          835,
+          183
+        ],
+        "yield/wait": [
+          2,
+          252128,
+          2016,
+          831
+        ]
+      },
+      "toolCounts": {
+        "other tools": 10,
+        "Selvedge/host observe/discover": 17,
+        "Selvedge/host action or mixed": 51,
+        "Selvedge/host helper/other": 3,
+        "Codex CUA helper/other": 2,
+        "Codex CUA action or mixed": 1,
+        "Codex CUA observe/discover": 1,
+        "yield/wait": 2
+      },
+      "callSeconds": {
+        "Codex CUA action or mixed": 6.9,
+        "Codex CUA helper/other": 1.0,
+        "Codex CUA observe/discover": 0.1,
+        "Selvedge/host action or mixed": 43.3,
+        "Selvedge/host helper/other": 0.4,
+        "Selvedge/host observe/discover": 2.0,
+        "other tools": 17.0,
+        "yield/wait": 24.6
+      }
+    },
+    "calendarHandoff": {
+      "turns": [
+        29,
+        30
+      ],
+      "activeSeconds": 515.7,
+      "toolSeconds": 170.4,
+      "explicitWaitSeconds": 0,
+      "responses": {
+        "Codex CUA observe/discover": [
+          4,
+          1567722,
+          2282,
+          629
+        ],
+        "Codex CUA helper/other": [
+          7,
+          2731306,
+          7082,
+          1270
+        ],
+        "Codex CUA action or mixed": [
+          11,
+          4388326,
+          10086,
+          1776
+        ],
+        "other tools": [
+          5,
+          1964245,
+          5461,
+          1374
+        ],
+        "no tool call": [
+          2,
+          795832,
+          952,
+          844
+        ],
+        "Selvedge/host helper/other": [
+          2,
+          792881,
+          2865,
+          225
+        ],
+        "Selvedge/host observe/discover": [
+          4,
+          1586975,
+          1567,
+          575
+        ]
+      },
+      "toolCounts": {
+        "Codex CUA observe/discover": 4,
+        "Codex CUA helper/other": 7,
+        "Codex CUA action or mixed": 11,
+        "other tools": 5,
+        "Selvedge/host helper/other": 2,
+        "Selvedge/host observe/discover": 4
+      },
+      "callSeconds": {
+        "Codex CUA action or mixed": 63.1,
+        "Codex CUA helper/other": 60.9,
+        "Codex CUA observe/discover": 21.2,
+        "Selvedge/host helper/other": 9.2,
+        "Selvedge/host observe/discover": 10.7,
+        "other tools": 5.2
+      }
+    }
+  },
+  "codexCUAInventory": {
+    "scope selection or inventory": {
+      "uniqueCalls": 766,
+      "pairedCalls": 766,
+      "medianSeconds": 3.496,
+      "summedSeconds": 16378.3,
+      "responseCountInputUncachedOutput": [
+        766,
+        105876292,
+        3289796,
+        140563
+      ]
+    },
+    "explicit observation without a recognized action": {
+      "uniqueCalls": 956,
+      "pairedCalls": 956,
+      "medianSeconds": 0.449,
+      "summedSeconds": 8224.7,
+      "responseCountInputUncachedOutput": [
+        956,
+        140026800,
+        1536304,
+        215999
+      ]
+    },
+    "other or indirect": {
+      "uniqueCalls": 1399,
+      "pairedCalls": 1399,
+      "medianSeconds": 0.441,
+      "summedSeconds": 14439.7,
+      "responseCountInputUncachedOutput": [
+        1398,
+        204794615,
+        3823479,
+        337926
+      ]
+    },
+    "action with an explicit observation": {
+      "uniqueCalls": 1931,
+      "pairedCalls": 1931,
+      "medianSeconds": 1.198,
+      "summedSeconds": 22264.8,
+      "responseCountInputUncachedOutput": [
+        1931,
+        298564349,
+        3222013,
+        561556
+      ]
+    },
+    "explicit field edit": {
+      "uniqueCalls": 678,
+      "pairedCalls": 678,
+      "medianSeconds": 2.733,
+      "summedSeconds": 3987.7,
+      "responseCountInputUncachedOutput": [
+        678,
+        117908616,
+        1644808,
+        360225
+      ]
+    },
+    "other recognized action": {
+      "uniqueCalls": 393,
+      "pairedCalls": 393,
+      "medianSeconds": 2.214,
+      "summedSeconds": 3109.9,
+      "responseCountInputUncachedOutput": [
+        393,
+        62067119,
+        1213743,
+        140602
+      ]
+    }
+  },
+  "trials": [
+    {
+      "run": "browser-final-form-36",
+      "surface": "headless Chromium",
+      "phase": "document APIs before final refinements",
+      "case": "form",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 58.37,
+      "calls": 4,
+      "inputIncludingCache": 133848,
+      "cachedInput": 123648,
+      "uncachedInput": 10200,
+      "output": 316
+    },
+    {
+      "run": "browser-final-handoff-36",
+      "surface": "headless Chromium",
+      "phase": "document APIs before final refinements",
+      "case": "handoff",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 40.1,
+      "calls": 2,
+      "inputIncludingCache": 89300,
+      "cachedInput": 79104,
+      "uncachedInput": 10196,
+      "output": 237
+    },
+    {
+      "run": "browser-final-packet-36",
+      "surface": "headless Chromium",
+      "phase": "document APIs before final refinements",
+      "case": "packet",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 45.67,
+      "calls": 2,
+      "inputIncludingCache": 90369,
+      "cachedInput": 79616,
+      "uncachedInput": 10753,
+      "output": 354
+    },
+    {
+      "run": "browser-final-reading-36",
+      "surface": "headless Chromium",
+      "phase": "document APIs before final refinements",
+      "case": "reading",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 65.01,
+      "calls": 5,
+      "inputIncludingCache": 172391,
+      "cachedInput": 147840,
+      "uncachedInput": 24551,
+      "output": 330
+    },
+    {
+      "run": "browser-old-form-36",
+      "surface": "headless Chromium",
+      "phase": "baseline",
+      "case": "form",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 86.58,
+      "calls": 8,
+      "inputIncludingCache": 232339,
+      "cachedInput": 209664,
+      "uncachedInput": 22675,
+      "output": 570
+    },
+    {
+      "run": "browser-old-handoff-36",
+      "surface": "headless Chromium",
+      "phase": "baseline",
+      "case": "handoff",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 75.97,
+      "calls": 7,
+      "inputIncludingCache": 232235,
+      "cachedInput": 202624,
+      "uncachedInput": 29611,
+      "output": 513
+    },
+    {
+      "run": "browser-old-packet-36",
+      "surface": "headless Chromium",
+      "phase": "baseline",
+      "case": "packet",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 79.08,
+      "calls": 7,
+      "inputIncludingCache": 221303,
+      "cachedInput": 192000,
+      "uncachedInput": 29303,
+      "output": 658
+    },
+    {
+      "run": "browser-old-questionnaire-23",
+      "surface": "headless Chromium",
+      "phase": "baseline",
+      "case": "questionnaire",
+      "seed": 23,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 72.95,
+      "calls": 6,
+      "inputIncludingCache": 186383,
+      "cachedInput": 161792,
+      "uncachedInput": 24591,
+      "output": 485
+    },
+    {
+      "run": "browser-old-questionnaire-36",
+      "surface": "headless Chromium",
+      "phase": "baseline",
+      "case": "questionnaire",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 63.31,
+      "calls": 6,
+      "inputIncludingCache": 188080,
+      "cachedInput": 162560,
+      "uncachedInput": 25520,
+      "output": 526
+    },
+    {
+      "run": "browser-old-reading-36",
+      "surface": "headless Chromium",
+      "phase": "baseline",
+      "case": "reading",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 106.4,
+      "calls": 11,
+      "inputIncludingCache": 337634,
+      "cachedInput": 305792,
+      "uncachedInput": 31842,
+      "output": 796
+    },
+    {
+      "run": "browser-ship-questionnaire-23",
+      "surface": "headless Chromium",
+      "phase": "grouped-choice support",
+      "case": "questionnaire",
+      "seed": 23,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 49.14,
+      "calls": 4,
+      "inputIncludingCache": 150603,
+      "cachedInput": 136704,
+      "uncachedInput": 13899,
+      "output": 348,
+      "timeBreakdown": {
+        "firstCallSeconds": 13.81,
+        "completedToolSeconds": 13.386,
+        "lastReturnToExitSeconds": 12.381,
+        "outsideCompletedToolSeconds": 35.754
+      }
+    },
+    {
+      "run": "browser-ship-questionnaire-36",
+      "surface": "headless Chromium",
+      "phase": "grouped-choice support",
+      "case": "questionnaire",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 45.26,
+      "calls": 3,
+      "inputIncludingCache": 114519,
+      "cachedInput": 103040,
+      "uncachedInput": 11479,
+      "output": 369,
+      "timeBreakdown": {
+        "firstCallSeconds": 13.114,
+        "completedToolSeconds": 11.746,
+        "lastReturnToExitSeconds": 12.153,
+        "outsideCompletedToolSeconds": 33.514
+      }
+    },
+    {
+      "run": "calendar-old-37",
+      "surface": "headless Chromium",
+      "phase": "baseline",
+      "case": "calendar",
+      "seed": 37,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 98.4,
+      "calls": 11,
+      "inputIncludingCache": 318194,
+      "cachedInput": 289920,
+      "uncachedInput": 28274,
+      "output": 940,
+      "timeBreakdown": {
+        "firstCallSeconds": 14.131,
+        "completedToolSeconds": 27.122,
+        "lastReturnToExitSeconds": 27.025,
+        "outsideCompletedToolSeconds": 71.278
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 2,
+          "milliseconds": 1.6348330000037095
+        },
+        "ReadUi": {
+          "calls": 12,
+          "milliseconds": 40.880665000011504
+        },
+        "PerformUiAction": {
+          "calls": 15,
+          "milliseconds": 67.77787300001364
+        }
+      }
+    },
+    {
+      "run": "calendar-verified-37",
+      "surface": "headless Chromium",
+      "phase": "shipping document API",
+      "case": "calendar",
+      "seed": 37,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 56.51,
+      "calls": 5,
+      "inputIncludingCache": 156937,
+      "cachedInput": 136832,
+      "uncachedInput": 20105,
+      "output": 486,
+      "timeBreakdown": {
+        "firstCallSeconds": 13.527,
+        "completedToolSeconds": 14.563,
+        "lastReturnToExitSeconds": 17.876,
+        "outsideCompletedToolSeconds": 41.947
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 2,
+          "milliseconds": 0.6415829999968992
+        },
+        "ReadUi": {
+          "calls": 21,
+          "milliseconds": 73.14637600000424
+        },
+        "PerformUiAction": {
+          "calls": 15,
+          "milliseconds": 41.914292999998
+        }
+      }
+    },
+    {
+      "run": "holdout-old-questionnaire-84",
+      "surface": "headless Chromium",
+      "phase": "baseline",
+      "case": "questionnaire",
+      "seed": 84,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 57.62,
+      "calls": 5,
+      "inputIncludingCache": 162413,
+      "cachedInput": 138112,
+      "uncachedInput": 24301,
+      "output": 429,
+      "timeBreakdown": {
+        "firstCallSeconds": 14.626,
+        "completedToolSeconds": 16.144,
+        "lastReturnToExitSeconds": 13.575,
+        "outsideCompletedToolSeconds": 41.476
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 1.0225830000017595
+        },
+        "ReadUi": {
+          "calls": 4,
+          "milliseconds": 34.34245899999587
+        },
+        "ObserveScreen": {
+          "calls": 1,
+          "milliseconds": 42.71154099999694
+        },
+        "PerformUiAction": {
+          "calls": 6,
+          "milliseconds": 18.5772930000021
+        }
+      }
+    },
+    {
+      "run": "holdout-old-questionnaire-85",
+      "surface": "headless Chromium",
+      "phase": "baseline",
+      "case": "questionnaire",
+      "seed": 85,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 63.74,
+      "calls": 6,
+      "inputIncludingCache": 201561,
+      "cachedInput": 186624,
+      "uncachedInput": 14937,
+      "output": 433,
+      "timeBreakdown": {
+        "firstCallSeconds": 12.377,
+        "completedToolSeconds": 12.135,
+        "lastReturnToExitSeconds": 23.757,
+        "outsideCompletedToolSeconds": 51.605
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.4117920000007871
+        },
+        "ReadUi": {
+          "calls": 5,
+          "milliseconds": 11.245332999995298
+        },
+        "ObserveScreen": {
+          "calls": 1,
+          "milliseconds": 39.19033400000262
+        },
+        "PerformUiAction": {
+          "calls": 6,
+          "milliseconds": 3.6553319999875384
+        }
+      }
+    },
+    {
+      "run": "holdout-verified-questionnaire-84",
+      "surface": "headless Chromium",
+      "phase": "shipping document API",
+      "case": "questionnaire",
+      "seed": 84,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 38.14,
+      "calls": 2,
+      "inputIncludingCache": 89888,
+      "cachedInput": 79360,
+      "uncachedInput": 10528,
+      "output": 264,
+      "timeBreakdown": {
+        "firstCallSeconds": 12.476,
+        "completedToolSeconds": 5.338,
+        "lastReturnToExitSeconds": 16.29,
+        "outsideCompletedToolSeconds": 32.802
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.21258300000044983
+        },
+        "ReadUi": {
+          "calls": 8,
+          "milliseconds": 9.218873999996504
+        },
+        "PerformUiAction": {
+          "calls": 6,
+          "milliseconds": 2.4007499999970605
+        }
+      }
+    },
+    {
+      "run": "holdout-verified-questionnaire-85",
+      "surface": "headless Chromium",
+      "phase": "shipping document API",
+      "case": "questionnaire",
+      "seed": 85,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 35.36,
+      "calls": 2,
+      "inputIncludingCache": 98329,
+      "cachedInput": 73728,
+      "uncachedInput": 24601,
+      "output": 257,
+      "timeBreakdown": {
+        "firstCallSeconds": 13.355,
+        "completedToolSeconds": 6.932,
+        "lastReturnToExitSeconds": 10.62,
+        "outsideCompletedToolSeconds": 28.428
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.609415999999328
+        },
+        "ReadUi": {
+          "calls": 8,
+          "milliseconds": 49.84754200000316
+        },
+        "PerformUiAction": {
+          "calls": 6,
+          "milliseconds": 16.241415999997116
+        }
+      }
+    },
+    {
+      "run": "new-form-23",
+      "surface": "macOS desktop",
+      "phase": "document and focus candidates",
+      "case": "form",
+      "seed": 23,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 54.29,
+      "calls": 4,
+      "inputIncludingCache": 133973,
+      "cachedInput": 114176,
+      "uncachedInput": 19797,
+      "output": 295
+    },
+    {
+      "run": "new-handoff-23",
+      "surface": "macOS desktop",
+      "phase": "document and focus candidates",
+      "case": "handoff",
+      "seed": 23,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 89.77,
+      "calls": 10,
+      "inputIncludingCache": 285599,
+      "cachedInput": 271872,
+      "uncachedInput": 13727,
+      "output": 557
+    },
+    {
+      "run": "new-reading-23",
+      "surface": "macOS desktop",
+      "phase": "document and focus candidates",
+      "case": "reading",
+      "seed": 23,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 54.15,
+      "calls": 5,
+      "inputIncludingCache": 171727,
+      "cachedInput": 133888,
+      "uncachedInput": 37839,
+      "output": 269
+    },
+    {
+      "run": "ocr-handoff-23",
+      "surface": "macOS desktop",
+      "phase": "document and visual fallback candidate",
+      "case": "handoff",
+      "seed": 23,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 56.8,
+      "calls": 2,
+      "inputIncludingCache": 88988,
+      "cachedInput": 79104,
+      "uncachedInput": 9884,
+      "output": 249
+    },
+    {
+      "run": "old-form-23",
+      "surface": "macOS desktop",
+      "phase": "baseline",
+      "case": "form",
+      "seed": 23,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 279.96,
+      "calls": 33,
+      "inputIncludingCache": 1084084,
+      "cachedInput": 1028992,
+      "uncachedInput": 55092,
+      "output": 5048
+    },
+    {
+      "run": "old-form-36",
+      "surface": "macOS desktop",
+      "phase": "baseline",
+      "case": "form",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 201.41,
+      "calls": 23,
+      "inputIncludingCache": 800317,
+      "cachedInput": 768896,
+      "uncachedInput": 31421,
+      "output": 3206
+    },
+    {
+      "run": "old-handoff-23",
+      "surface": "macOS desktop",
+      "phase": "baseline",
+      "case": "handoff",
+      "seed": 23,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 188.4,
+      "calls": 24,
+      "inputIncludingCache": 836031,
+      "cachedInput": 769152,
+      "uncachedInput": 66879,
+      "output": 2988
+    },
+    {
+      "run": "old-handoff-36",
+      "surface": "macOS desktop",
+      "phase": "baseline",
+      "case": "handoff",
+      "seed": 36,
+      "correct": false,
+      "exit": "timeout",
+      "externalToolItems": [],
+      "seconds": 300.02,
+      "calls": 32
+    },
+    {
+      "run": "old-packet-23",
+      "surface": "macOS desktop",
+      "phase": "baseline",
+      "case": "packet",
+      "seed": 23,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 68.99,
+      "calls": 7,
+      "inputIncludingCache": 226850,
+      "cachedInput": 197504,
+      "uncachedInput": 29346,
+      "output": 1013
+    },
+    {
+      "run": "old-packet-36",
+      "surface": "macOS desktop",
+      "phase": "baseline",
+      "case": "packet",
+      "seed": 36,
+      "correct": false,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 136.76,
+      "calls": 17,
+      "inputIncludingCache": 527963,
+      "cachedInput": 494976,
+      "uncachedInput": 32987,
+      "output": 1150
+    },
+    {
+      "run": "old-reading-23",
+      "surface": "macOS desktop",
+      "phase": "baseline",
+      "case": "reading",
+      "seed": 23,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 91.46,
+      "calls": 11,
+      "inputIncludingCache": 368616,
+      "cachedInput": 323072,
+      "uncachedInput": 45544,
+      "output": 774
+    },
+    {
+      "run": "old-reading-36",
+      "surface": "macOS desktop",
+      "phase": "baseline",
+      "case": "reading",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 118.03,
+      "calls": 14,
+      "inputIncludingCache": 459538,
+      "cachedInput": 405888,
+      "uncachedInput": 53650,
+      "output": 997
+    },
+    {
+      "run": "timed-old-form-47",
+      "surface": "headless Chromium",
+      "phase": "baseline",
+      "case": "form",
+      "seed": 47,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 72.63,
+      "calls": 7,
+      "inputIncludingCache": 210593,
+      "cachedInput": 175360,
+      "uncachedInput": 35233,
+      "output": 529,
+      "timeBreakdown": {
+        "firstCallSeconds": 18.018,
+        "completedToolSeconds": 20.007,
+        "lastReturnToExitSeconds": 17.377,
+        "outsideCompletedToolSeconds": 52.623
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.3637909999997646
+        },
+        "ReadUi": {
+          "calls": 4,
+          "milliseconds": 12.828042000001005
+        },
+        "PerformUiAction": {
+          "calls": 8,
+          "milliseconds": 15.154043000009551
+        }
+      }
+    },
+    {
+      "run": "timed-old-questionnaire-47",
+      "surface": "headless Chromium",
+      "phase": "baseline",
+      "case": "questionnaire",
+      "seed": 47,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 79.92,
+      "calls": 7,
+      "inputIncludingCache": 208516,
+      "cachedInput": 195456,
+      "uncachedInput": 13060,
+      "output": 512,
+      "timeBreakdown": {
+        "firstCallSeconds": 14.583,
+        "completedToolSeconds": 19.982,
+        "lastReturnToExitSeconds": 28.024,
+        "outsideCompletedToolSeconds": 59.938
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 2,
+          "milliseconds": 0.29787600000054226
+        },
+        "ReadUi": {
+          "calls": 5,
+          "milliseconds": 8.2878329999985
+        },
+        "ObserveScreen": {
+          "calls": 1,
+          "milliseconds": 14.844958000001498
+        },
+        "PerformUiAction": {
+          "calls": 6,
+          "milliseconds": 4.8130830000081914
+        }
+      }
+    },
+    {
+      "run": "timed-public-form-47",
+      "surface": "headless Chromium",
+      "phase": "operation help aliases",
+      "case": "form",
+      "seed": 47,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 48.69,
+      "calls": 4,
+      "inputIncludingCache": 147054,
+      "cachedInput": 122880,
+      "uncachedInput": 24174,
+      "output": 322,
+      "timeBreakdown": {
+        "firstCallSeconds": 12.816,
+        "completedToolSeconds": 11.276,
+        "lastReturnToExitSeconds": 16.246,
+        "outsideCompletedToolSeconds": 37.414
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 4,
+          "milliseconds": 0.6178749999962747
+        },
+        "ReadUi": {
+          "calls": 12,
+          "milliseconds": 22.35495799999626
+        },
+        "PerformUiAction": {
+          "calls": 8,
+          "milliseconds": 17.4688750000023
+        }
+      }
+    },
+    {
+      "run": "timed-public-questionnaire-47",
+      "surface": "headless Chromium",
+      "phase": "operation help aliases",
+      "case": "questionnaire",
+      "seed": 47,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 37.98,
+      "calls": 2,
+      "inputIncludingCache": 88935,
+      "cachedInput": 78848,
+      "uncachedInput": 10087,
+      "output": 259,
+      "timeBreakdown": {
+        "firstCallSeconds": 12.151,
+        "completedToolSeconds": 7.236,
+        "lastReturnToExitSeconds": 14.522,
+        "outsideCompletedToolSeconds": 30.744
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.2296249999999418
+        },
+        "ReadUi": {
+          "calls": 8,
+          "milliseconds": 12.554082000002381
+        },
+        "PerformUiAction": {
+          "calls": 6,
+          "milliseconds": 3.5826259999994363
+        }
+      }
+    },
+    {
+      "run": "verified-form-36",
+      "surface": "headless Chromium",
+      "phase": "shipping document API",
+      "case": "form",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 50.44,
+      "calls": 4,
+      "inputIncludingCache": 134313,
+      "cachedInput": 114688,
+      "uncachedInput": 19625,
+      "output": 354,
+      "timeBreakdown": {
+        "firstCallSeconds": 14.37,
+        "completedToolSeconds": 9.596,
+        "lastReturnToExitSeconds": 16.828,
+        "outsideCompletedToolSeconds": 40.844
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 4,
+          "milliseconds": 0.6349589999954333
+        },
+        "ReadUi": {
+          "calls": 12,
+          "milliseconds": 20.077248000005056
+        },
+        "PerformUiAction": {
+          "calls": 8,
+          "milliseconds": 14.513999999999214
+        }
+      }
+    },
+    {
+      "run": "verified-handoff-36",
+      "surface": "headless Chromium",
+      "phase": "shipping document API",
+      "case": "handoff",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 35.37,
+      "calls": 2,
+      "inputIncludingCache": 88651,
+      "cachedInput": 70144,
+      "uncachedInput": 18507,
+      "output": 276,
+      "timeBreakdown": {
+        "firstCallSeconds": 13.098,
+        "completedToolSeconds": 7.012,
+        "lastReturnToExitSeconds": 12.236,
+        "outsideCompletedToolSeconds": 28.358
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.33699999999953434
+        },
+        "ReadUi": {
+          "calls": 10,
+          "milliseconds": 15.791042000000743
+        },
+        "PerformUiAction": {
+          "calls": 5,
+          "milliseconds": 17.783916999997018
+        }
+      }
+    },
+    {
+      "run": "verified-packet-36",
+      "surface": "headless Chromium",
+      "phase": "shipping document API",
+      "case": "packet",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 35.24,
+      "calls": 2,
+      "inputIncludingCache": 98884,
+      "cachedInput": 85760,
+      "uncachedInput": 13124,
+      "output": 346,
+      "timeBreakdown": {
+        "firstCallSeconds": 13.08,
+        "completedToolSeconds": 8.038,
+        "lastReturnToExitSeconds": 9.938,
+        "outsideCompletedToolSeconds": 27.202
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 5,
+          "milliseconds": 0.9419600000001083
+        },
+        "ReadUi": {
+          "calls": 20,
+          "milliseconds": 28.051666999999725
+        },
+        "PerformUiAction": {
+          "calls": 4,
+          "milliseconds": 7.126541999998153
+        }
+      }
+    },
+    {
+      "run": "verified-questionnaire-36",
+      "surface": "headless Chromium",
+      "phase": "shipping document API",
+      "case": "questionnaire",
+      "seed": 36,
+      "correct": false,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 35.45,
+      "calls": 2,
+      "inputIncludingCache": 89906,
+      "cachedInput": 79360,
+      "uncachedInput": 10546,
+      "output": 274,
+      "timeBreakdown": {
+        "firstCallSeconds": 11.814,
+        "completedToolSeconds": 6.798,
+        "lastReturnToExitSeconds": 12.588,
+        "outsideCompletedToolSeconds": 28.652
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 1.3519580000011047
+        },
+        "ReadUi": {
+          "calls": 8,
+          "milliseconds": 30.766872999998668
+        },
+        "PerformUiAction": {
+          "calls": 6,
+          "milliseconds": 5.1898330000003625
+        }
+      }
+    },
+    {
+      "run": "verified-reading-36",
+      "surface": "headless Chromium",
+      "phase": "shipping document API",
+      "case": "reading",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 59.37,
+      "calls": 5,
+      "inputIncludingCache": 172570,
+      "cachedInput": 159616,
+      "uncachedInput": 12954,
+      "output": 318,
+      "timeBreakdown": {
+        "firstCallSeconds": 12.091,
+        "completedToolSeconds": 11.583,
+        "lastReturnToExitSeconds": 24.528,
+        "outsideCompletedToolSeconds": 47.787
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.4297920000008162
+        },
+        "ReadUi": {
+          "calls": 17,
+          "milliseconds": 15.643041999994239
+        },
+        "PerformUiAction": {
+          "calls": 4,
+          "milliseconds": 4.407249999996566
+        }
+      }
+    }
+  ]
+}
