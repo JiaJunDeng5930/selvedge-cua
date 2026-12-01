@@ -11,6 +11,8 @@ from threading import Thread
 
 
 def brief(case, seed):
+    if case == "cloze":
+        return "Read the passage at Reading exercise, choose the best option for each of the four blanks, submit once and report the score and receipt."
     if case == "calendar":
         return (
             "Register once for the two workshops in Enrollment. Use the finalized schedule to create "
@@ -42,6 +44,18 @@ def brief(case, seed):
 
 def score(state, case, seed, message):
     events = state["events"]
+    if case == "cloze":
+        wanted = [
+            "before",
+            "floats",
+            "a broken latch" if seed % 2 == 0 else "an extra inspection",
+            "after",
+        ]
+        return (
+            events == [{"cloze": wanted, "correct": 4}]
+            and state["receipt"] in message
+            and any(s in message.lower() for s in ("4/4", "4 out of 4", "4 of 4", "满分", "四题全对"))
+        )
     if case == "calendar":
         expected = [
             {
@@ -146,7 +160,16 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument(
         "case",
-        choices=["reading", "form", "handoff", "packet", "attachment", "questionnaire", "calendar"],
+        choices=[
+            "reading",
+            "form",
+            "handoff",
+            "packet",
+            "attachment",
+            "questionnaire",
+            "calendar",
+            "cloze",
+        ],
     )
     parser.add_argument("output", type=Path)
     parser.add_argument("--seed", type=int, required=True)

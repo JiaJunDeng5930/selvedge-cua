@@ -111,6 +111,9 @@ const roles = {
     heading: "AXHeading",
     button: "AXButton",
     textbox: "AXTextField",
+    combobox: "AXPopUpButton",
+    MenuListPopup: "AXMenu",
+    option: "AXMenuItem",
     checkbox: "AXCheckBox",
     radio: "AXRadioButton",
     link: "AXLink",
@@ -135,10 +138,17 @@ async function tree(w, o) {
     const selected = o.fields && new Set(["role", ...o.fields]);
     let truncated = false,
         budget = o.maxNodes ?? 500;
+    function visibleChildren(node) {
+        return (node?.childIds ?? []).flatMap((id) => {
+            const child = byId.get(id);
+            if (!child || child.role.value === "InlineTextBox") return [];
+            return child.ignored ? visibleChildren(child) : [child];
+        });
+    }
     function convert(n, d) {
         if (!n || n.role.value === "InlineTextBox") return [];
-        const children = n.childIds ?? [];
-        if (n.ignored) return children.flatMap((k) => convert(byId.get(k), d));
+        const children = visibleChildren(n);
+        if (n.ignored) return children.flatMap((child) => convert(child, d));
         if (budget <= 0 || d > (o.maxDepth ?? 6)) {
             truncated = true;
             return [];
@@ -149,9 +159,11 @@ async function tree(w, o) {
         const actions =
             role === "AXTextField"
                 ? ["AXSetValue"]
-                : ["AXButton", "AXRadioButton", "AXCheckBox", "AXLink"].includes(role)
-                  ? ["AXPress"]
-                  : [];
+                : role === "AXMenuItem"
+                  ? ["AXPress", "AXPick"]
+                  : ["AXButton", "AXRadioButton", "AXCheckBox", "AXLink", "AXPopUpButton"].includes(role)
+                    ? ["AXPress"]
+                    : [];
         const row = {
             role,
             target: ref(w, n.backendDOMNodeId ?? 0),
@@ -166,12 +178,30 @@ async function tree(w, o) {
         if (role === "AXTextField") row.settable = true;
         for (const k of Object.keys(row))
             if (selected && !["role", "target"].includes(k) && !selected.has(k)) delete row[k];
-        row.children = children.flatMap((k) => convert(byId.get(k), d + 1));
+        row.children = children.flatMap((child) => convert(child, d + 1));
         return [row];
     }
     const root = o.target
         ? nodes.find((n) => n.backendDOMNodeId === targets.get(o.target)?.backend)
         : nodes[0];
+    if (o.target && o.page) {
+        if (!root && targets.get(o.target)?.backend !== -1) throw Error("The element no longer exists");
+        const items = root ? visibleChildren(root) : [nodes[0]];
+        const { offset, limit } = o.page;
+        if (offset > items.length) throw Error("Child offset exceeds the current list size");
+        const end = Math.min(offset + limit, items.length);
+        const children = items
+            .slice(offset, end)
+            .flatMap((child) => convert(child, 0))
+            .map(({ children, ...row }) => row);
+        return {
+            pid: w.pid,
+            parent: o.target,
+            children,
+            total: items.length,
+            nextOffset: end < items.length ? end : null,
+        };
+    }
     const elements = convert(root, o.target ? 0 : 1);
     if (o.target) return { pid: w.pid, root: elements[0], truncated };
     return {
@@ -218,8 +248,8 @@ async function operate(op, o) {
                 w.sessionId,
             );
             const fn =
-                o.action === "AXPress"
-                    ? "function(){this.click()}"
+                o.action === "AXPress" || o.action === "AXPick"
+                    ? "function(){if(this instanceof HTMLOptionElement){const select=this.closest('select');select.selectedIndex=this.index;select.dispatchEvent(new Event('input',{bubbles:true}));select.dispatchEvent(new Event('change',{bubbles:true}))}else if(this instanceof HTMLSelectElement){this.showPicker()}else this.click()}"
                     : o.action === "AXSetValue"
                       ? "function(value){this.focus();this.value=value;this.dispatchEvent(new Event('input',{bubbles:true}));this.dispatchEvent(new Event('change',{bubbles:true}))}"
                       : null;
@@ -229,6 +259,7 @@ async function operate(op, o) {
                 {
                     objectId: object.objectId,
                     functionDeclaration: fn,
+                    userGesture: true,
                     arguments: [{ value: o.value ?? null }],
                 },
                 w.sessionId,

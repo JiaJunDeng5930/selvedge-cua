@@ -1,7 +1,8 @@
 {
   "baseline": "83e2f9c",
-  "implementation": "0835f6a",
-  "installedExecutableSha256": "ddbc0ccb70641b89f6e1ffeb979d87b09d38a0d17ca54d0120ff93d4436d4398",
+  "implementation": "fcc0f13",
+  "initialDocumentImplementation": "0835f6a",
+  "installedExecutableSha256": "7b4e7ce6c0ab5d0b0c25e47e3407d622f24cdf1fadf058ddc555c5a2391a91f0",
   "historyResponseColumns": [
     "responses",
     "inputIncludingCache",
@@ -604,6 +605,239 @@
       }
     },
     {
+      "run": "cloze-menu-46",
+      "surface": "headless Chromium",
+      "phase": "dropdown candidate",
+      "case": "cloze",
+      "seed": 46,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 34.35,
+      "calls": 2,
+      "inputIncludingCache": 97063,
+      "cachedInput": 74752,
+      "uncachedInput": 22311,
+      "output": 221,
+      "timeBreakdown": {
+        "firstCallSeconds": 12.152,
+        "completedToolSeconds": 6.826,
+        "lastReturnToExitSeconds": 12.211,
+        "outsideCompletedToolSeconds": 27.524
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 2,
+          "milliseconds": 0.526875999998083
+        },
+        "ReadUi": {
+          "calls": 7,
+          "milliseconds": 14.472834000007424
+        },
+        "PerformUiAction": {
+          "calls": 5,
+          "milliseconds": 4.12833299999329
+        }
+      }
+    },
+    {
+      "run": "cloze-menu-47",
+      "surface": "headless Chromium",
+      "phase": "dropdown candidate",
+      "case": "cloze",
+      "seed": 47,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 33.2,
+      "calls": 2,
+      "inputIncludingCache": 97690,
+      "cachedInput": 74496,
+      "uncachedInput": 23194,
+      "output": 215,
+      "timeBreakdown": {
+        "firstCallSeconds": 12.106,
+        "completedToolSeconds": 6.954,
+        "lastReturnToExitSeconds": 10.674,
+        "outsideCompletedToolSeconds": 26.246
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.44608399999924586
+        },
+        "ReadUi": {
+          "calls": 7,
+          "milliseconds": 20.16912699999739
+        },
+        "PerformUiAction": {
+          "calls": 5,
+          "milliseconds": 6.397917000002053
+        }
+      }
+    },
+    {
+      "run": "cloze-old-46",
+      "surface": "headless Chromium",
+      "phase": "baseline",
+      "case": "cloze",
+      "seed": 46,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 61.79,
+      "calls": 6,
+      "inputIncludingCache": 188427,
+      "cachedInput": 174848,
+      "uncachedInput": 13579,
+      "output": 461,
+      "timeBreakdown": {
+        "firstCallSeconds": 11.722,
+        "completedToolSeconds": 17.761,
+        "lastReturnToExitSeconds": 16.343,
+        "outsideCompletedToolSeconds": 44.029
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.47683300000062445
+        },
+        "ReadUi": {
+          "calls": 5,
+          "milliseconds": 18.475624000002426
+        },
+        "ObserveScreen": {
+          "calls": 1,
+          "milliseconds": 27.490791999996873
+        },
+        "ReadElement": {
+          "calls": 1,
+          "milliseconds": 1.8024589999986347
+        },
+        "PerformUiAction": {
+          "calls": 5,
+          "milliseconds": 11.488290999994206
+        }
+      },
+      "adapterIssue": "The browser test adapter initially omitted the child-page response. This sample is excluded from the paired comparison."
+    },
+    {
+      "run": "cloze-old-47",
+      "surface": "headless Chromium",
+      "phase": "baseline",
+      "case": "cloze",
+      "seed": 47,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 61.96,
+      "calls": 6,
+      "inputIncludingCache": 188675,
+      "cachedInput": 163072,
+      "uncachedInput": 25603,
+      "output": 440,
+      "timeBreakdown": {
+        "firstCallSeconds": 12.32,
+        "completedToolSeconds": 12.718,
+        "lastReturnToExitSeconds": 21.966,
+        "outsideCompletedToolSeconds": 49.242
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.42525000000023283
+        },
+        "ReadUi": {
+          "calls": 3,
+          "milliseconds": 8.351708000005601
+        },
+        "ObserveScreen": {
+          "calls": 1,
+          "milliseconds": 27.102249999999913
+        },
+        "PerformUiAction": {
+          "calls": 5,
+          "milliseconds": 6.162750000003143
+        }
+      }
+    },
+    {
+      "run": "corrected-menu-checked-cloze-46",
+      "surface": "headless Chromium",
+      "phase": "dropdown candidate with child pagination in the fixture",
+      "case": "cloze",
+      "seed": 46,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 37.33,
+      "calls": 2,
+      "inputIncludingCache": 97641,
+      "cachedInput": 85248,
+      "uncachedInput": 12393,
+      "output": 212,
+      "timeBreakdown": {
+        "firstCallSeconds": 12.33,
+        "completedToolSeconds": 6.878,
+        "lastReturnToExitSeconds": 15.049,
+        "outsideCompletedToolSeconds": 30.452
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 2,
+          "milliseconds": 1.1347920000025624
+        },
+        "ReadUi": {
+          "calls": 7,
+          "milliseconds": 11.12187399999857
+        },
+        "PerformUiAction": {
+          "calls": 5,
+          "milliseconds": 2.4175409999952535
+        }
+      }
+    },
+    {
+      "run": "corrected-old-fixture-cloze-46",
+      "surface": "headless Chromium",
+      "phase": "baseline with child pagination in the fixture",
+      "case": "cloze",
+      "seed": 46,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 68.43,
+      "calls": 7,
+      "inputIncludingCache": 229487,
+      "cachedInput": 200064,
+      "uncachedInput": 29423,
+      "output": 473,
+      "timeBreakdown": {
+        "firstCallSeconds": 11.698,
+        "completedToolSeconds": 20.464,
+        "lastReturnToExitSeconds": 18.693,
+        "outsideCompletedToolSeconds": 47.966
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 2,
+          "milliseconds": 0.506666999999652
+        },
+        "ReadUi": {
+          "calls": 5,
+          "milliseconds": 13.253457000006165
+        },
+        "ObserveScreen": {
+          "calls": 1,
+          "milliseconds": 32.27837500000169
+        },
+        "PerformUiAction": {
+          "calls": 5,
+          "milliseconds": 8.044291999998677
+        }
+      }
+    },
+    {
       "run": "holdout-old-questionnaire-84",
       "surface": "headless Chromium",
       "phase": "baseline",
@@ -942,6 +1176,258 @@
       "cachedInput": 405888,
       "uncachedInput": 53650,
       "output": 997
+    },
+    {
+      "run": "release-calendar-37",
+      "surface": "headless Chromium",
+      "phase": "shipping dropdown and document API",
+      "case": "calendar",
+      "seed": 37,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 56.4,
+      "calls": 5,
+      "inputIncludingCache": 172105,
+      "cachedInput": 159104,
+      "uncachedInput": 13001,
+      "output": 486,
+      "timeBreakdown": {
+        "firstCallSeconds": 13.354,
+        "completedToolSeconds": 19.089,
+        "lastReturnToExitSeconds": 13.308,
+        "outsideCompletedToolSeconds": 37.311
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 2,
+          "milliseconds": 0.4918330000000424
+        },
+        "ReadUi": {
+          "calls": 21,
+          "milliseconds": 66.79058200001236
+        },
+        "PerformUiAction": {
+          "calls": 15,
+          "milliseconds": 72.50895999997738
+        }
+      }
+    },
+    {
+      "run": "release-cloze-46",
+      "surface": "headless Chromium",
+      "phase": "shipping dropdown and document API",
+      "case": "cloze",
+      "seed": 46,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 36.75,
+      "calls": 2,
+      "inputIncludingCache": 89196,
+      "cachedInput": 69632,
+      "uncachedInput": 19564,
+      "output": 223,
+      "timeBreakdown": {
+        "firstCallSeconds": 12.876,
+        "completedToolSeconds": 8.211,
+        "lastReturnToExitSeconds": 12.239,
+        "outsideCompletedToolSeconds": 28.539
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.4135000000023865
+        },
+        "ReadUi": {
+          "calls": 7,
+          "milliseconds": 13.880748000003223
+        },
+        "PerformUiAction": {
+          "calls": 5,
+          "milliseconds": 5.666373999996722
+        }
+      }
+    },
+    {
+      "run": "release-form-36",
+      "surface": "headless Chromium",
+      "phase": "shipping dropdown and document API",
+      "case": "form",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 45.87,
+      "calls": 4,
+      "inputIncludingCache": 134431,
+      "cachedInput": 123904,
+      "uncachedInput": 10527,
+      "output": 362,
+      "timeBreakdown": {
+        "firstCallSeconds": 11.545,
+        "completedToolSeconds": 9.301,
+        "lastReturnToExitSeconds": 16.998,
+        "outsideCompletedToolSeconds": 36.569
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 4,
+          "milliseconds": 0.8775409999961994
+        },
+        "ReadUi": {
+          "calls": 12,
+          "milliseconds": 40.76992000000064
+        },
+        "PerformUiAction": {
+          "calls": 8,
+          "milliseconds": 24.373289999999542
+        }
+      }
+    },
+    {
+      "run": "release-handoff-36",
+      "surface": "headless Chromium",
+      "phase": "shipping dropdown and document API",
+      "case": "handoff",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 34.4,
+      "calls": 2,
+      "inputIncludingCache": 89353,
+      "cachedInput": 70400,
+      "uncachedInput": 18953,
+      "output": 231,
+      "timeBreakdown": {
+        "firstCallSeconds": 13.017,
+        "completedToolSeconds": 6.977,
+        "lastReturnToExitSeconds": 11.296,
+        "outsideCompletedToolSeconds": 27.423
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.5134170000019367
+        },
+        "ReadUi": {
+          "calls": 10,
+          "milliseconds": 27.95145699999921
+        },
+        "PerformUiAction": {
+          "calls": 5,
+          "milliseconds": 33.31529099999534
+        }
+      }
+    },
+    {
+      "run": "release-packet-36",
+      "surface": "headless Chromium",
+      "phase": "shipping dropdown and document API",
+      "case": "packet",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 37.37,
+      "calls": 2,
+      "inputIncludingCache": 97815,
+      "cachedInput": 85248,
+      "uncachedInput": 12567,
+      "output": 334,
+      "timeBreakdown": {
+        "firstCallSeconds": 14.256,
+        "completedToolSeconds": 9.477,
+        "lastReturnToExitSeconds": 9.887,
+        "outsideCompletedToolSeconds": 27.893
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.49041699999725097
+        },
+        "ReadUi": {
+          "calls": 20,
+          "milliseconds": 33.096289000008255
+        },
+        "PerformUiAction": {
+          "calls": 4,
+          "milliseconds": 11.153291000002355
+        }
+      }
+    },
+    {
+      "run": "release-questionnaire-85",
+      "surface": "headless Chromium",
+      "phase": "shipping dropdown and document API",
+      "case": "questionnaire",
+      "seed": 85,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 33.44,
+      "calls": 2,
+      "inputIncludingCache": 88976,
+      "cachedInput": 78848,
+      "uncachedInput": 10128,
+      "output": 260,
+      "timeBreakdown": {
+        "firstCallSeconds": 12.257,
+        "completedToolSeconds": 6.536,
+        "lastReturnToExitSeconds": 10.805,
+        "outsideCompletedToolSeconds": 26.904
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 1,
+          "milliseconds": 0.3907920000001468
+        },
+        "ReadUi": {
+          "calls": 8,
+          "milliseconds": 15.590290000005552
+        },
+        "PerformUiAction": {
+          "calls": 6,
+          "milliseconds": 3.850458000000799
+        }
+      }
+    },
+    {
+      "run": "release-reading-36",
+      "surface": "headless Chromium",
+      "phase": "shipping dropdown and document API",
+      "case": "reading",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 63.61,
+      "calls": 5,
+      "inputIncludingCache": 157763,
+      "cachedInput": 137600,
+      "uncachedInput": 20163,
+      "output": 323,
+      "timeBreakdown": {
+        "firstCallSeconds": 12.52,
+        "completedToolSeconds": 15.873,
+        "lastReturnToExitSeconds": 23.155,
+        "outsideCompletedToolSeconds": 47.737
+      },
+      "browserAdapter": {
+        "ListWindows": {
+          "calls": 5,
+          "milliseconds": 0.5030820000029053
+        },
+        "ReadUi": {
+          "calls": 17,
+          "milliseconds": 22.18766400000095
+        },
+        "PerformUiAction": {
+          "calls": 4,
+          "milliseconds": 6.345997999997053
+        }
+      }
     },
     {
       "run": "timed-old-form-47",

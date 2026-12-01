@@ -167,6 +167,33 @@ final class Everyday: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
       """, x: 90)
   }
 
+  func cloze() {
+    let cause = seed % 2 == 0 ? "a broken latch" : "an extra inspection"
+    show(
+      "Reading exercise",
+      """
+      <h1>A change at the pier</h1><p>The alarm sounded while the sky was still dry. Before the rain arrived the crew had already brought the paper charts inside. They left the waterproof floats outside. Two explanations circulated for the delay. The last entry in the log named \(cause) as the cause. The backup boat waited for the regular boat to return before it left.</p>
+      <p>Complete each statement using the passage.</p><form></form><p id="receipt"></p>
+      <script>
+      const rows=[['The charts went inside ___ the rain began.',['after','during','before']],
+        ['The crew left the ___ outside.',['floats','charts','guides']],
+        ['The final explanation was ___.',['poor visibility','an extra inspection','a broken latch']],
+        ['The backup boat departed ___ the regular boat returned.',['during','before','after']]];
+      const f=document.querySelector('form');
+      for(const [i,[line,choices]] of rows.entries()){
+        let label=document.createElement('label');label.append(line+' ');let select=document.createElement('select');
+        select.name='gap'+i;select.setAttribute('aria-label','Blank '+(i+1));select.required=true;
+        select.append(new Option('Choose',''));for(const choice of choices)select.append(new Option(choice,choice));
+        label.append(select);f.append(label);
+      }
+      const button=document.createElement('button');button.textContent='Submit exercise';f.append(button);
+      f.onsubmit=e=>{e.preventDefault();const cloze=[...new FormData(f).values()];
+      const correct=cloze.filter((v,i)=>v===['before','floats','\(cause)','after'][i]).length;
+      record({cloze,correct});f.hidden=true;receipt.textContent=correct+'/4 · Receipt \(code)'};
+      </script>
+      """, x: 80)
+  }
+
   func form() {
     show(
       "Visitor registration",
@@ -251,6 +278,7 @@ switch kind {
 case "reading": task.reading()
 case "packet": task.reading(packet: true)
 case "questionnaire": task.questionnaire()
+case "cloze": task.cloze()
 case "form": task.form()
 case "handoff": task.handoff()
 case "calendar", "calendar-source", "calendar-destination": task.calendar()
