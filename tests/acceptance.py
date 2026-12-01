@@ -93,7 +93,7 @@ def protocol(client):
     for topic in ("page", "ui", "snapshot", "flow", "scripts", "window", "input", "screen", "tree", "audio", "desktop", "result"):
         assert client.run(f"return help('{topic}')")[0]["result"].startswith("## ")
     assert client.run("return help('ui.act') === help('page') && help('performUIAction') === help('input')")[0]["result"]
-    methods = client.run("return [ui.page, ui.pages, ui.act, ui.chooseFile, readWindowText].every(f => typeof f === 'function')")[0]["result"]
+    methods = client.run("return [ui.page, ui.pages, ui.act, ui.options, ui.chooseFile, readWindowText].every(f => typeof f === 'function')")[0]["result"]
     assert methods
     invalid = client.run("return await ui.act(1,[{fill:{Name:'One'}},{press:'Confirm',expect:[]}])", expect_error=True)[0]
     assert "expect requires" in invalid["error"]

@@ -39,7 +39,7 @@ pub(crate) fn reference(topic: Option<String>) -> Result<String, String> {
         .or_else(|| name.strip_prefix("desktop."))
         .unwrap_or(name);
     let chapter = match name {
-        "pages" | "act" | "chooseFile" => "page",
+        "pages" | "act" | "options" | "chooseFile" => "page",
         "inspect" | "read" | "children" | "wait" | "readElement" => "ui",
         "capture" | "diff" => "snapshot",
         "saved" | "saveAs" => "scripts",

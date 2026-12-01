@@ -508,7 +508,7 @@ fn bind<'js, D: Desktop>(
         globals.get::<_, Function>("readWindowText")?,
         ctx.eval::<Function, _>(include_str!("file-panel.js"))?,
     ))?;
-    for name in ["page", "pages", "act", "chooseFile"] {
+    for name in ["page", "pages", "act", "options", "chooseFile"] {
         ui.set(name, pages.get::<_, Function>(name)?)?;
     }
     globals.set("ui", ui)?;

@@ -240,4 +240,78 @@ function pages(read, perform, readElement = () => assert.fail("unexpected subtre
     assert.equal(r.status, "timedOut");
     assert.equal(count, 1);
 }
+{
+    const picker = (title, target) =>
+        node("AXPopUpButton", { title, target, actions: ["AXPress"], value: "Choose" });
+    const item = (title, target) => node("AXMenuItem", { title, target, actions: ["AXPick"] });
+    const north = picker("North", "north"),
+        south = picker("South", "south");
+    north.children = [node("AXMenu", { children: [item("Same", "north-option")] })];
+    const dispatched = [];
+    const api = pages(
+        async () => window([north, south]),
+        async (o) => {
+            dispatched.push(o.target);
+            if (o.target === "south")
+                south.children = [
+                    node("AXMenu", { children: [item("Same", "south-option"), item("Other", "other")] }),
+                ];
+            if (o.target === "south-option") {
+                south.value = "Same";
+                south.children = [];
+            }
+        },
+    );
+    assert.deepEqual(
+        (await api.page(7)).controls.map((c) => c.name),
+        ["North", "South"],
+    );
+    assert.deepEqual((await api.options(7, "South")).options, ["Same", "Other"]);
+    assert.equal(
+        (await api.act(7, [{ select: { South: "Same" } }, { select: { South: "Same" } }])).status,
+        "done",
+    );
+    assert.deepEqual(dispatched, ["south", "south-option"]);
+    north.children[0].children.push(item("Same", "other-id"));
+    assert.equal((await api.act(7, [{ select: { North: "Same" } }])).status, "blocked");
+    assert.deepEqual(dispatched, ["south", "south-option"]);
+}
+{
+    const picker = node("AXPopUpButton", {
+        title: "Category",
+        target: "picker",
+        value: "First",
+        actions: ["AXPress"],
+    });
+    const log = [];
+    const api = pages(
+        async () => window([picker]),
+        async (command) => {
+            log.push(command.action);
+            picker.children =
+                command.action === "AXPress"
+                    ? [
+                          node("AXMenu", {
+                              target: "attached",
+                              actions: ["AXCancel"],
+                              children: [
+                                  node("AXMenuItem", { title: "First", actions: ["AXPress"] }),
+                                  node("AXMenuItem", {
+                                      title: "Second",
+                                      actions: ["AXPress"],
+                                      enabled: false,
+                                  }),
+                              ],
+                          }),
+                      ]
+                    : [];
+        },
+    );
+    const result = await api.options(7, "Category");
+    assert.deepEqual(result, {
+        status: "ready",
+        options: ["First", { name: "Second", disabled: true }],
+    });
+    assert.deepEqual(log, ["AXPress", "AXCancel"]);
+}
 console.log("Document, group, OCR fallback, dispatch and file-panel contracts passed.");

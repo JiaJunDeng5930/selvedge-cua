@@ -13,6 +13,31 @@
     const fieldRoles = new Set(["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]);
     const proseRoles = new Set(["AXStaticText", "AXHeading", "AXLink", "AXCell", "AXRow", "AXImage"]);
     const checks = new Set(["AXCheckBox", "AXSwitch", "AXRadioButton"]);
+    const pickers = new Set(["AXPopUpButton", "AXComboBox"]);
+    const optionRoles = new Set(["AXMenuItem", "AXListBoxOption", "AXMenuListOption"]);
+    function optionName(n) {
+        return n.title || n.description || (typeof n.value === "string" ? n.value : "");
+    }
+    function optionSummary(n) {
+        const name = optionName(n);
+        return n.enabled === false ? { name, disabled: true } : name;
+    }
+    function menuItems(control) {
+        const items = [];
+        function visit(n) {
+            if (pickers.has(n.role)) return;
+            if (optionRoles.has(n.role)) {
+                if (optionName(n)) items.push(n);
+                return;
+            }
+            for (const c of n.children ?? []) visit(c);
+        }
+        for (const c of control.children ?? []) visit(c);
+        return items;
+    }
+    function advertised(n, actions) {
+        return actions.find((a) => n?.actions?.includes(a));
+    }
     const chromeButtons = new Set([
         "AXCloseButton",
         "AXMinimizeButton",
@@ -89,8 +114,8 @@
         if (sheets.length > 1) page.ambiguousSheets = true;
         const controls = [],
             lines = [];
-        function visit(n, within) {
-            if (chromeButtons.has(n.subrole)) return;
+        function visit(n, within, insidePicker = false) {
+            if (chromeButtons.has(n.subrole) || (insidePicker && optionRoles.has(n.role))) return;
             const editable = fieldRoles.has(n.role);
             const action = n.actions ?? [];
             const label =
@@ -106,19 +131,32 @@
             const secure = n.subrole === "AXSecureTextField";
             if (
                 editable ||
+                pickers.has(n.role) ||
                 checks.has(n.role) ||
                 action.includes("AXPress") ||
                 action.includes("AXSetValue")
             ) {
                 const info = { role: n.role, name: label };
-                if (!secure && (editable || checks.has(n.role)) && n.value !== undefined)
+                if (
+                    !secure &&
+                    (editable || pickers.has(n.role) || checks.has(n.role)) &&
+                    n.value !== undefined
+                )
                     info.value = n.value;
+                if (pickers.has(n.role)) {
+                    const options = menuItems(n);
+                    if (options.length) {
+                        info.options = options.slice(0, 24).map(optionSummary);
+                        if (options.length > 24) info.optionCount = options.length;
+                    }
+                }
                 if (within) info.within = within;
                 if (secure) info.secure = true;
                 if (n.enabled === false) info.disabled = true;
                 controls.push({ info, n });
             } else if (proseRoles.has(n.role) && label && lines.at(-1) !== label) lines.push(label);
-            for (const child of n.children ?? []) visit(child, within);
+            for (const child of n.children ?? [])
+                visit(child, within, insidePicker || pickers.has(n.role));
         }
         visit(root);
         const text = lines.join("\n");
@@ -214,19 +252,20 @@
             if (own(step, "within") && (typeof step.within !== "string" || !step.within))
                 throw Error("within requires an exact group name");
             const keys = Object.keys(step).filter((k) => k !== "within");
+            const mapping = own(step, "select") ? "select" : "fill";
             if (
                 keys.length === 1 &&
-                own(step, "fill") &&
-                step.fill &&
-                typeof step.fill === "object" &&
-                !Array.isArray(step.fill)
+                own(step, mapping) &&
+                step[mapping] &&
+                typeof step[mapping] === "object" &&
+                !Array.isArray(step[mapping])
             ) {
-                const entries = Object.entries(step.fill);
-                if (!entries.length) throw Error("fill requires named fields");
+                const entries = Object.entries(step[mapping]);
+                if (!entries.length) throw Error(mapping + " requires named fields");
                 for (const [name, value] of entries) {
-                    if (!name || typeof value !== "string")
-                        throw Error("fill takes exact labels and strings");
-                    result.push({ kind: "fill", name, value, within: step.within });
+                    if (!name || typeof value !== "string" || (mapping === "select" && !value))
+                        throw Error(mapping + " takes exact labels and strings");
+                    result.push({ kind: mapping, name, value, within: step.within });
                 }
             } else if (
                 keys.length === 1 &&
@@ -263,7 +302,7 @@
                 });
             } else
                 throw Error(
-                    "Use {fill:{label:value}}, {check:label}, {uncheck:label}, or {press:label,expect?:text}",
+                    "Use {fill:{label:value}}, {select:{label:option}}, {check:label}, {uncheck:label}, or {press:label,expect?:text}",
                 );
         }
         if (result.length > 128 || result.some((s) => !s.name))
@@ -275,15 +314,17 @@
             ({ info }) =>
                 info.name === s.name &&
                 (!s.within || info.within === s.within) &&
-                (s.kind === "fill"
-                    ? fieldRoles.has(info.role)
-                    : s.kind === "toggle"
-                      ? checks.has(info.role)
-                      : true),
+                (s.kind === "select"
+                    ? pickers.has(info.role)
+                    : s.kind === "fill"
+                      ? fieldRoles.has(info.role)
+                      : s.kind === "toggle"
+                        ? checks.has(info.role)
+                        : true),
         );
     }
     function equals(info, s) {
-        if (s.kind === "fill") return info.value === s.value;
+        if (s.kind === "fill" || s.kind === "select") return info.value === s.value;
         return s.value
             ? info.value === true || info.value === 1 || info.value === "1"
             : info.value === false || info.value === 0 || info.value === "0";
@@ -299,6 +340,70 @@
         return v.text.includes(needle) || v.controls.some(({ info }) => info.name.includes(needle));
     }
     const poll = makeWait(async ({ windowId }) => snapshot(windowId));
+    async function exposeMenu(current, step, timing, send) {
+        const found = matches(current, step),
+            n = found[0]?.n;
+        const open = advertised(n, ["AXPress", "AXShowMenu"]);
+        const existing = n ? menuItems(n) : [];
+        const decision = choose(
+            current.complete,
+            found.length,
+            n?.enabled !== false,
+            !!open,
+            existing.length > 0,
+        );
+        if (decision === "skip") return { current, items: existing };
+        if (decision !== "send") return { current, reason: decision };
+        await send({ target: n.target, action: open });
+        const opened = await poll(timing, (v) => {
+            const controls = matches(v, step);
+            return v.complete && controls.length === 1 && menuItems(controls[0].n).length > 0;
+        });
+        current = opened.ui;
+        if (opened.status !== "matched")
+            return { current, reason: "no options observed under the named control" };
+        return { current, items: menuItems(matches(current, step)[0].n), opened: true };
+    }
+    async function options(scope, name, within) {
+        if (
+            typeof name !== "string" ||
+            !name ||
+            (within !== undefined && (typeof within !== "string" || !within))
+        )
+            throw Error("Pass a control label and an optional group name");
+        const [windowId] = await resolve(scope, false);
+        const errors = [];
+        const timing = { windowId, timeoutMs: 1800, intervalMs: 80 };
+        const step = { kind: "select", name, within };
+        const send = async (command) => {
+            try {
+                await perform(command);
+            } catch (error) {
+                errors.push(String(error));
+            }
+        };
+        const menu = await exposeMenu(await readyView(windowId), step, timing, send);
+        const diagnostics = () => (errors.length ? { dispatchErrors: errors } : {});
+        if (menu.reason)
+            return { status: "blocked", reason: menu.reason, page: menu.current.page, ...diagnostics() };
+        const result = { status: "ready", options: menu.items.map(optionSummary) };
+        if (menu.opened) {
+            // Close only the target's own menu and only when this read opened it.
+            const owner = matches(menu.current, step)[0].n;
+            const closable = (owner.children ?? []).filter(
+                (n) => n.role === "AXMenu" && n.actions?.includes("AXCancel"),
+            );
+            if (closable.length === 1) {
+                await send({ target: closable[0].target, action: "AXCancel" });
+                const closed = await poll(timing, (v) => {
+                    const controls = matches(v, step);
+                    return v.complete && controls.length === 1 && menuItems(controls[0].n).length === 0;
+                });
+                if (closed.status !== "matched") result.closeUnconfirmed = true;
+            } else result.opened = true;
+        }
+        return { ...result, ...diagnostics() };
+    }
     async function act(scope, actions, options = {}) {
         const list = steps(actions);
         if (Object.keys(options).some((k) => !["timeoutMs", "intervalMs", "reveal"].includes(k)))
@@ -327,11 +432,17 @@
                 found = matches(current, step),
                 control = found[0];
             const action = step.kind === "fill" ? "AXSetValue" : "AXPress";
+            const supported =
+                step.kind === "select"
+                    ? control &&
+                      (!!advertised(control.n, ["AXPress", "AXShowMenu"]) ||
+                          menuItems(control.n).length > 0)
+                    : control?.n.actions?.includes(action);
             const decision = choose(
                 current.complete,
                 found.length,
                 control?.info.disabled !== true,
-                control?.info.secure !== true && control?.n.actions?.includes(action) === true,
+                control?.info.secure !== true && !!supported,
                 step.kind !== "press" && !!control && !control.info.secure && equals(control.info, step),
             );
             const stop = (reason) => ({
@@ -347,16 +458,37 @@
             if (step.expect && step.expect.every((text) => contains(current, text)))
                 return stop("expected text already present");
             const before = step.kind === "press" && !step.expect ? signature(current) : null;
-            try {
-                await perform(
+            const send = async (command) => {
+                sent++;
+                try {
+                    await perform(command);
+                } catch (error) {
+                    dispatchErrors.push({ step: i, error: String(error) });
+                }
+            };
+            if (step.kind === "select") {
+                const menu = await exposeMenu(current, step, { windowId, timeoutMs, intervalMs }, send);
+                current = menu.current;
+                if (menu.reason) return stop(menu.reason);
+                const options = menu.items.filter((n) => optionName(n) === step.value),
+                    item = options[0];
+                const pick = advertised(item, ["AXPick", "AXPress"]);
+                const eligible = choose(
+                    current.complete,
+                    options.length,
+                    item?.enabled !== false,
+                    !!pick,
+                    false,
+                );
+                if (eligible !== "send") return stop(eligible);
+                await send({ target: item.target, action: pick });
+            } else {
+                await send(
                     step.kind === "fill"
                         ? { target: control.n.target, action, value: step.value }
                         : { target: control.n.target, action },
                 );
-            } catch (error) {
-                dispatchErrors.push({ step: i, error: String(error) });
             }
-            sent++;
             const observed = await poll({ windowId, timeoutMs, intervalMs }, (v) => {
                 if (!v.complete) return false;
                 if (step.kind === "press")
@@ -376,6 +508,7 @@
         page,
         pages,
         act,
+        options,
         chooseFile: makeFilePanel(windowTree, resolve, perform, makeWait, choose),
     };
 };
