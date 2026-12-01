@@ -4,6 +4,33 @@ Selvedge runs computer-use scripts against the macOS desktop. It exposes one
 MCP tool, `run({code})`, over stdio. Each call runs an async JavaScript function
 body in embedded QuickJS and returns JSON and any captured PNGs.
 
+## Work with a window
+
+Start with `return await ui.inspect({windowId})`. A small form returns all observed rows. A large
+window returns a role outline, examples and an immutable snapshot you can query again. A list
+can expose thousands of native children beyond the outline. Given its observed parent, a script
+can read the full list and return just the result of a calculation.
+
+```js
+let count = 0;
+for await (const row of ui.children({target: args.listTarget})) {
+    if (row.role === "AXStaticText") count++;
+}
+return count;
+```
+
+Use `ui.diff` to compare two observed window states. For a repeated action, `ui.flow` waits
+for the script's postcondition and returns the last view if the app fails to advance. Canvas
+work can send a path of desktop points and capture a high-resolution window-local crop.
+
+MCP callers can pass JSON in `args` and publish a successful body under `saveAs`. A later run on that
+connection can call it with `await saved("name", args)`. Window and element references are live native
+identities with their usual lifetimes. Each call starts with a fresh JavaScript context.
+
+The [script reference](crates/script-server/src/run-api.md) gives the scope and limits.
+The [agent efficiency study](docs/research/agent-efficiency.md) traces the design to actual
+Codex sessions and compares complete tasks on the same macOS windows.
+
 ## Plaster sphere sketch comparison
 
 Both runs were routed to GPT-6.2-Sol with medium reasoning effort.
@@ -131,8 +158,8 @@ await pointer({
 return await observation.finished;
 ```
 
-The [JavaScript API reference](crates/script-server/src/run-api.md) is also
-published as the `run` tool description. Use the `desktop` namespace for
+The [JavaScript API reference](crates/script-server/src/run-api.md) is available
+inside each run through `help(topic)`. Use the `desktop` namespace for
 application discovery and launch, menu bars, text selection and clipboard
 paste. Window observation and input use the top-level functions shown above.
 

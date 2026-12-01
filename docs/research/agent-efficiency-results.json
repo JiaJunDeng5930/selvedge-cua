@@ -1,0 +1,443 @@
+{
+  "baselineExecutableSha256": "b9d53ecfe003143292d1c5b2fe57fe65d5d0ed3d6a8c613be11e84c1d0c86e06",
+  "candidateExecutableSha256": "2415f4838a03726026e53fd2f51ae3ab145ba1814275170348c58f712cf33f62",
+  "trials": [
+    {
+      "case": "stock",
+      "seed": 11,
+      "build": "old installed",
+      "application": {
+        "correctDecisions": 16,
+        "receipt": "SR-11-16-5"
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 3,
+      "wallSeconds": 55.1,
+      "inputTokens": 134147,
+      "cachedInputTokens": 103040,
+      "uncachedInputTokens": 31107,
+      "outputTokens": 862
+    },
+    {
+      "case": "stock",
+      "seed": 11,
+      "build": "combined prior to native pagination",
+      "application": {
+        "correctDecisions": 16,
+        "receipt": "SR-11-16-5"
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 3,
+      "wallSeconds": 39.2,
+      "inputTokens": 123405,
+      "cachedInputTokens": 109696,
+      "uncachedInputTokens": 13709,
+      "outputTokens": 530
+    },
+    {
+      "case": "stock",
+      "seed": 11,
+      "build": "6f2debf",
+      "application": {
+        "correctDecisions": 16,
+        "receipt": "SR-11-16-5"
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 3,
+      "wallSeconds": 43.3,
+      "inputTokens": 112525,
+      "cachedInputTokens": 92032,
+      "uncachedInputTokens": 20493,
+      "outputTokens": 735
+    },
+    {
+      "case": "stock",
+      "seed": 37,
+      "build": "old installed",
+      "application": {
+        "correctDecisions": 16,
+        "receipt": "SR-37-16-7"
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 3,
+      "wallSeconds": 45.6,
+      "inputTokens": 122822,
+      "cachedInputTokens": 97920,
+      "uncachedInputTokens": 24902,
+      "outputTokens": 944
+    },
+    {
+      "case": "stock",
+      "seed": 37,
+      "build": "combined prior to native pagination",
+      "application": {
+        "correctDecisions": 16,
+        "receipt": "SR-37-16-7"
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 3,
+      "wallSeconds": 36.9,
+      "inputTokens": 123576,
+      "cachedInputTokens": 110464,
+      "uncachedInputTokens": 13112,
+      "outputTokens": 507
+    },
+    {
+      "case": "stock",
+      "seed": 37,
+      "build": "6f2debf",
+      "application": {
+        "correctDecisions": 16,
+        "receipt": "SR-37-16-7"
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 2,
+      "wallSeconds": 32.6,
+      "inputTokens": 89964,
+      "cachedInputTokens": 78592,
+      "uncachedInputTokens": 11372,
+      "outputTokens": 472
+    },
+    {
+      "case": "audit",
+      "seed": 17,
+      "build": "old installed",
+      "application": {
+        "revision": 8,
+        "changesVerified": 24
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 2,
+      "wallSeconds": 50.3,
+      "inputTokens": 136562,
+      "cachedInputTokens": 118400,
+      "uncachedInputTokens": 18162,
+      "outputTokens": 1191
+    },
+    {
+      "case": "audit",
+      "seed": 17,
+      "build": "combined prior to native pagination",
+      "application": {
+        "revision": 8,
+        "changesVerified": 24
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 3,
+      "wallSeconds": 49.7,
+      "inputTokens": 150525,
+      "cachedInputTokens": 126976,
+      "uncachedInputTokens": 23549,
+      "outputTokens": 1112
+    },
+    {
+      "case": "audit",
+      "seed": 17,
+      "build": "6f2debf",
+      "application": {
+        "revision": 8,
+        "changesVerified": 24
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 3,
+      "wallSeconds": 48.5,
+      "inputTokens": 113594,
+      "cachedInputTokens": 92032,
+      "uncachedInputTokens": 21562,
+      "outputTokens": 1120
+    },
+    {
+      "case": "audit",
+      "seed": 43,
+      "build": "old installed",
+      "application": {
+        "revision": 8,
+        "changesVerified": 24
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 2,
+      "wallSeconds": 46.4,
+      "inputTokens": 109527,
+      "cachedInputTokens": 92160,
+      "uncachedInputTokens": 17367,
+      "outputTokens": 1120
+    },
+    {
+      "case": "audit",
+      "seed": 43,
+      "build": "combined prior to native pagination",
+      "application": {
+        "revision": 8,
+        "changesVerified": 24
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 3,
+      "wallSeconds": 52.8,
+      "inputTokens": 124688,
+      "cachedInputTokens": 110976,
+      "uncachedInputTokens": 13712,
+      "outputTokens": 1163
+    },
+    {
+      "case": "audit",
+      "seed": 43,
+      "build": "6f2debf",
+      "application": {
+        "revision": 8,
+        "changesVerified": 24
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 3,
+      "wallSeconds": 51.7,
+      "inputTokens": 123876,
+      "cachedInputTokens": 110208,
+      "uncachedInputTokens": 13668,
+      "outputTokens": 1087
+    },
+    {
+      "case": "stock",
+      "seed": 11,
+      "build": "first short-guide prototype",
+      "application": {
+        "correctDecisions": 16,
+        "receipt": "SR-11-16-5"
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 4,
+      "wallSeconds": 52.9,
+      "inputTokens": 136115,
+      "cachedInputTokens": 100480,
+      "uncachedInputTokens": 35635,
+      "outputTokens": 945
+    },
+    {
+      "case": "stock",
+      "seed": 37,
+      "build": "consistent paged labels",
+      "application": {
+        "correctDecisions": 16,
+        "receipt": "SR-37-16-7"
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 3,
+      "wallSeconds": 39.0,
+      "inputTokens": 136716,
+      "cachedInputTokens": 116480,
+      "uncachedInputTokens": 20236,
+      "outputTokens": 521
+    },
+    {
+      "case": "audit",
+      "seed": 43,
+      "build": "consistent paged labels",
+      "application": {
+        "revision": 8,
+        "changesVerified": 24
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 3,
+      "wallSeconds": 46.9,
+      "inputTokens": 113474,
+      "cachedInputTokens": 102016,
+      "uncachedInputTokens": 11458,
+      "outputTokens": 1029
+    },
+    {
+      "case": "large",
+      "seed": 83,
+      "build": "old installed",
+      "application": {
+        "revision": 0,
+        "count": 1360,
+        "sum": 64119,
+        "first": [
+          31000,
+          82
+        ],
+        "last": [
+          32359,
+          22
+        ]
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 12,
+      "wallSeconds": 177.4,
+      "inputTokens": 458739,
+      "cachedInputTokens": 386560,
+      "uncachedInputTokens": 72179,
+      "outputTokens": 3060
+    },
+    {
+      "case": "large",
+      "seed": 83,
+      "build": "first paged build",
+      "application": {
+        "revision": 0,
+        "count": 1360,
+        "sum": 64119,
+        "first": [
+          31000,
+          82
+        ],
+        "last": [
+          32359,
+          22
+        ]
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 4,
+      "wallSeconds": 43.3,
+      "inputTokens": 136286,
+      "cachedInputTokens": 114944,
+      "uncachedInputTokens": 21342,
+      "outputTokens": 773
+    },
+    {
+      "case": "large",
+      "seed": 91,
+      "build": "old installed",
+      "application": {
+        "revision": 0,
+        "count": 3072,
+        "sum": 148911,
+        "first": [
+          31000,
+          21
+        ],
+        "last": [
+          34071,
+          81
+        ]
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 21,
+      "wallSeconds": 261.2,
+      "inputTokens": 1526590,
+      "cachedInputTokens": 1487616,
+      "uncachedInputTokens": 38974,
+      "outputTokens": 5401
+    },
+    {
+      "case": "large",
+      "seed": 91,
+      "build": "consistent paged labels",
+      "application": {
+        "revision": 0,
+        "count": 3072,
+        "sum": 148911,
+        "first": [
+          31000,
+          21
+        ],
+        "last": [
+          34071,
+          81
+        ]
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 2,
+      "wallSeconds": 29.6,
+      "inputTokens": 88819,
+      "cachedInputTokens": 69120,
+      "uncachedInputTokens": 19699,
+      "outputTokens": 379
+    },
+    {
+      "case": "large",
+      "seed": 107,
+      "build": "old installed",
+      "application": {
+        "revision": 0,
+        "count": 4800,
+        "sum": 230821,
+        "first": [
+          31000,
+          11
+        ],
+        "last": [
+          35799,
+          69
+        ]
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 32,
+      "wallSeconds": 411.9,
+      "inputTokens": 2825274,
+      "cachedInputTokens": 2766720,
+      "uncachedInputTokens": 58554,
+      "outputTokens": 11859
+    },
+    {
+      "case": "large",
+      "seed": 107,
+      "build": "6f2debf",
+      "application": {
+        "revision": 0,
+        "count": 4800,
+        "sum": 230821,
+        "first": [
+          31000,
+          11
+        ],
+        "last": [
+          35799,
+          69
+        ]
+      },
+      "finalAnswerCheck": "matched",
+      "mcpCalls": 2,
+      "wallSeconds": 30.2,
+      "inputTokens": 88724,
+      "cachedInputTokens": 78336,
+      "uncachedInputTokens": 10388,
+      "outputTokens": 399
+    }
+  ],
+  "nativeWorkloads": {
+    "live": {
+      "calls": 32,
+      "replyBytes": 1789,
+      "codeBytes": 13728,
+      "seconds": 0.54,
+      "answers": 32
+    },
+    "retained": {
+      "calls": 33,
+      "replyBytes": 1841,
+      "codeBytes": 3092,
+      "seconds": 0.127,
+      "answers": 32
+    },
+    "caller-cache": {
+      "calls": 1,
+      "replyBytes": 3378,
+      "codeBytes": 387,
+      "seconds": 0.022,
+      "answers": 32
+    },
+    "windowPngDimensions": {
+      "full": [
+        1220,
+        964
+      ],
+      "detail": [
+        112,
+        48
+      ],
+      "matchingPixels": 5376,
+      "colors": 180
+    },
+    "inventory": {
+      "count": 1360,
+      "first": [
+        "31000",
+        82
+      ],
+      "last": [
+        "32359",
+        22
+      ],
+      "sum": 64119
+    }
+  }
+}
