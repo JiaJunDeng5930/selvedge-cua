@@ -21,15 +21,21 @@
             return { status: "incomplete" };
         const sheets = flatten(tree.window).filter((n) => n.role === "AXSheet" || n.role === "AXDialog");
         if (!sheets.length) return { status: "closed" };
-        if (sheets.length !== 1 || sheets[0].identifier !== "open-panel")
-            return { status: "anotherSheet" };
+        if (sheets.length !== 1 || sheets[0].identifier !== "open-panel") return { status: "anotherSheet" };
         const controls = flatten(sheets[0]);
-        const where = controls.filter(
-            (n) => n.role === "AXPopUpButton" && n.identifier === "where popup",
-        );
+        const where = controls.filter((n) => n.role === "AXPopUpButton" && n.identifier === "where popup");
         const popup = where.length === 1 ? where[0] : undefined;
+        const buttons = controls.filter((n) => n.role === "AXButton" && n.identifier === "OKButton");
+        const selectable = new Set();
+        for (const table of controls.filter((n) => n.role === "AXOutline" || n.role === "AXTable")) {
+            for (const row of (table.children ?? []).filter((n) => n.role === "AXRow"))
+                for (const item of flatten(row))
+                    if (item.filePath && item.filename) selectable.add(item.target);
+        }
         return {
             status: "open",
+            selectable,
+            button: buttons.length === 1 ? buttons[0].target : undefined,
             entries: controls.filter((n) => n.filename && n.filePath),
             popup,
             ancestors: flatten(popup).filter(
@@ -115,6 +121,9 @@
                     target: control.target,
                     action,
                     ...(action === "AXOpen" ? { expectedFilePath: control.filePath } : {}),
+                    ...(action === "AXOpen" && state.button && state.selectable.has(control.target)
+                        ? { openPanelButton: state.button }
+                        : {}),
                 });
                 if (receipt?.result?.nativeError) dispatchErrors.push(receipt.result.nativeError);
             } catch (error) {
@@ -123,17 +132,28 @@
             }
             // AppKit can return an AX error after opening the item.
             // Only a new panel observation can authorize the next step.
-            const observed = await wait({ windowId, timeoutMs: 4500, intervalMs: 80 }, (next) =>
-                exact.length
-                    ? next.status === "closed"
-                    : next.status !== "incomplete" && location(next) !== before,
-            );
+            const showingAncestry = control === state.popup;
+            const oldDirectories = new Set(state.entries.map((n) => parent(n.filePath)));
+            const destination =
+                action === "AXOpen"
+                    ? control.filePath
+                    : oldDirectories.size === 1
+                      ? parent([...oldDirectories][0])
+                      : undefined;
+            const observed = await wait({ windowId, timeoutMs: 4500, intervalMs: 80 }, (next) => {
+                if (exact.length) return next.status === "closed";
+                if (next.status !== "open") return false;
+                if (showingAncestry)
+                    return next.ancestors.length > 1 && next.ancestors[0].title === state.popup.value;
+                // AppKit can update the Where title, its attached menu and the
+                // table in different turns. Wait for the destination rows.
+                if (next.ancestors.length) return false;
+                if (destination) return next.entries.some((n) => parent(n.filePath) === destination);
+                return next.popup?.value === control.title && location(next) !== before;
+            });
             state = observed.ui;
             if (observed.status !== "matched") return result("unconfirmed", "no observed change");
-            if (exact.length)
-                return state.status === "closed"
-                    ? result("chosen")
-                    : result("unconfirmed", "the file chooser is still open");
+            if (exact.length) return result("chosen");
         }
         return result("blocked", state.status === "open" ? "directory traversal limit" : state.status);
     };

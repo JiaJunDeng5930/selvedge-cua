@@ -116,6 +116,58 @@ pub fn element_attribute(element: &AXUIElement, name: &str) -> Result<Option<Ele
         .transpose()
 }
 
+pub fn ancestor(element: &AXUIElement, wanted: &str) -> Result<Option<Element>, Error> {
+    let mut parent = element_attribute(element, "AXParent")?;
+    for _ in 0..128 {
+        let Some(node) = parent else { return Ok(None) };
+        let role = role(&node)?;
+        if role.as_deref() == Some(wanted) {
+            return Ok(Some(node));
+        }
+        if matches!(role.as_deref(), Some("AXWindow" | "AXApplication")) {
+            return Ok(None);
+        }
+        parent = element_attribute(&node, "AXParent")?;
+    }
+    Err(Error::UnexpectedResponse(
+        "AXParent ancestry exceeds 128 elements",
+    ))
+}
+
+pub fn identified(element: &AXUIElement, expected: &str) -> Result<bool, Error> {
+    Ok(attribute(element, "AXIdentifier")?
+        .and_then(|s| string(&s))
+        .as_deref()
+        == Some(expected))
+}
+
+pub fn select_row(row: &AXUIElement) -> Result<(), Error> {
+    // SAFETY: AXSelected is a boolean attribute on the observed row.
+    check(unsafe {
+        row.set_attribute_value(
+            &CFString::from_str("AXSelected"),
+            CFBoolean::new(true).as_ref(),
+        )
+    })
+}
+
+pub fn sole_selected_row(table: &AXUIElement, row: &AXUIElement) -> Result<bool, Error> {
+    let Some(rows) = attribute(table, "AXSelectedRows")? else {
+        return Ok(false);
+    };
+    let rows = array(
+        rows.downcast::<CFArray>()
+            .map_err(|_| Error::UnexpectedResponse("AXSelectedRows"))?,
+    );
+    Ok(rows.len() == 1
+        && rows
+            .iter()
+            .next()
+            .and_then(|r| r.downcast::<AXUIElement>().ok())
+            .as_deref()
+            == Some(row))
+}
+
 pub fn only_window(application: &AXUIElement) -> Result<Option<Element>, Error> {
     let mut windows = windows(application)?;
     if windows.len() != 1 {

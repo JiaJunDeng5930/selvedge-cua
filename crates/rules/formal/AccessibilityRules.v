@@ -141,3 +141,19 @@ Definition file_open_dispatch (same_file cancelled : bool) := same_file && negb 
 Theorem file_open_requires_current_path same_file cancelled :
   file_open_dispatch same_file cancelled = true <-> same_file = true /\ cancelled = false.
 Proof. unfold file_open_dispatch. now rewrite andb_true_iff, negb_true_iff. Qed.
+
+(* A detached popup must newly appear in the target window and show its current
+   selection over the field. An open-panel button acts on the table selection. *)
+Definition detached_menu_for (clear_before unique_menu current_item_at_field : bool) :=
+  clear_before && unique_menu && current_item_at_field.
+
+Theorem detached_menu_requires_anchor a b c :
+  detached_menu_for a b c = true <-> a = true /\ b = true /\ c = true.
+Proof. destruct a, b, c; simpl; intuition discriminate. Qed.
+
+Definition panel_confirm_for (same_panel only_selected_row current_path cancelled : bool) :=
+  same_panel && only_selected_row && file_open_dispatch current_path cancelled.
+
+Theorem panel_confirm_requires_selected_file a b c d :
+  panel_confirm_for a b c d = true <-> a = true /\ b = true /\ c = true /\ d = false.
+Proof. destruct a, b, c, d; simpl; intuition discriminate. Qed.

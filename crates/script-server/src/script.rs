@@ -504,7 +504,13 @@ fn bind<'js, D: Desktop>(
         globals.get::<_, Function>("listWindows")?,
         globals.get::<_, Function>("performUIAction")?,
         build_wait,
-        choose,
+        vec![
+            choose,
+            Function::new(
+                ctx.clone(),
+                selvedge_rules::accessibility::detached_menu_for,
+            )?,
+        ],
         globals.get::<_, Function>("readWindowText")?,
         ctx.eval::<Function, _>(include_str!("file-panel.js"))?,
     ))?;

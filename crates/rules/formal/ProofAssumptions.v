@@ -62,3 +62,5 @@ Print Assumptions transcript_finalization_returns_prefix.
 Print Assumptions stopping_waits_for_finalization.
 
 Print Assumptions file_open_requires_current_path.
+Print Assumptions detached_menu_requires_anchor.
+Print Assumptions panel_confirm_requires_selected_file.

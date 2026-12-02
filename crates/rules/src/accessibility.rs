@@ -147,3 +147,26 @@ pub fn file_open_dispatch(same_file: bool, cancelled: bool) -> bool {
         Bool::True
     )
 }
+
+pub fn detached_menu_for(clear_before: bool, unique: bool, anchored: bool) -> bool {
+    matches!(
+        accessibility_rules::detached_menu_for(
+            boolean(clear_before),
+            boolean(unique),
+            boolean(anchored)
+        ),
+        Bool::True
+    )
+}
+
+pub fn panel_confirm_for(same_panel: bool, selected: bool, path: bool, cancelled: bool) -> bool {
+    matches!(
+        accessibility_rules::panel_confirm_for(
+            boolean(same_panel),
+            boolean(selected),
+            boolean(path),
+            boolean(cancelled)
+        ),
+        Bool::True
+    )
+}

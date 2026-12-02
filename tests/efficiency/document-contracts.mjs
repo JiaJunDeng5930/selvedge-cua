@@ -41,7 +41,7 @@ function pages(read, perform, readElement = () => assert.fail("unexpected subtre
         async () => ({ windows: [{ windowId: 7, title: "Work", onScreen: true }] }),
         perform,
         buildWait,
-        choose,
+        [choose, (clean, unique, anchored) => clean && unique && anchored],
         readText,
         factory("file-panel.js"),
     );
@@ -96,8 +96,7 @@ function pages(read, perform, readElement = () => assert.fail("unexpected subtre
     assert.equal((await incomplete.act(7, [{ press: "Save" }])).status, "blocked");
     assert.equal(calls, 1);
     const protectedField = pages(
-        async () =>
-            window([field("PIN", "pin", "")].map((n) => ({ ...n, subrole: "AXSecureTextField" }))),
+        async () => window([field("PIN", "pin", "")].map((n) => ({ ...n, subrole: "AXSecureTextField" }))),
         async () => calls++,
     );
     assert.equal((await protectedField.act(7, [{ fill: { PIN: "" } }])).status, "blocked");
@@ -170,6 +169,25 @@ function pages(read, perform, readElement = () => assert.fail("unexpected subtre
     assert.equal(r.status, "chosen");
     assert.deepEqual(dispatched, ["where", "Work", "/Work/Evidence", "/Work/Evidence/brief"]);
     assert.equal(r.dispatchErrors.length, 4);
+    // The title changes before the old directory's rows disappear. Decisions
+    // made against that intermediate list would reopen Where or stop early.
+    const delayedViews = [
+        views[0],
+        views[1],
+        open(["/Work/Inbox/brief"], false, "Work"),
+        views[2],
+        open(["/Work/Evidence", "/Work/Inbox"], false, "Evidence"),
+        views[3],
+        views[4],
+    ];
+    const actual = [];
+    const delayed = pages(
+        async () => delayedViews.shift(),
+        async (o) => actual.push(o.target),
+    );
+    assert.equal((await delayed.chooseFile(7, "/Work/Evidence/brief")).status, "chosen");
+    assert.deepEqual(actual, ["where", "Work", "/Work/Evidence", "/Work/Evidence/brief"]);
+
     const nested = pages(
         async () =>
             window([
@@ -313,5 +331,90 @@ function pages(read, perform, readElement = () => assert.fail("unexpected subtre
         options: ["First", { name: "Second", disabled: true }],
     });
     assert.deepEqual(log, ["AXPress", "AXCancel"]);
+}
+// WebKit exposes native menus as siblings of the web document. Only a menu
+// newly opened over this field and showing its current selection may be used.
+for (const scenario of ["anchored", "preexisting", "displaced", "two", "wrong selected"]) {
+    const popup = node("AXPopUpButton", {
+        title: "Delivery",
+        value: "Standard",
+        actions: ["AXPress"],
+        position: { x: 40, y: 40 },
+        size: { width: 80, height: 20 },
+        target: "field",
+    });
+    const option = (title, y) =>
+        node("AXMenuItem", {
+            title,
+            actions: ["AXPick"],
+            target: title,
+            position: { x: 40, y },
+            size: { width: 120, height: 20 },
+        });
+    const menu = node("AXMenu", {
+        target: "choices",
+        actions: ["AXCancel"],
+        children: [
+            option(
+                scenario === "wrong selected" ? "Other" : "Standard",
+                scenario === "displaced" ? 70 : 40,
+            ),
+            option("Express", 60),
+        ],
+    });
+    let visible = scenario === "preexisting";
+    const log = [];
+    const api = pages(
+        async () =>
+            window([
+                node("AXWebArea", { children: [popup] }),
+                ...(visible ? (scenario === "two" ? [menu, menu] : [menu]) : []),
+            ]),
+        async (cmd) => {
+            log.push(cmd.target);
+            if (cmd.target === "field") visible = true;
+            if (cmd.target === "Express") {
+                popup.value = "Express";
+                visible = false;
+            }
+        },
+    );
+    const result = await api.act(7, [{ select: { Delivery: "Express" } }]);
+    assert.equal(result.status, scenario === "anchored" ? "done" : "blocked", scenario);
+    assert.deepEqual(
+        log,
+        scenario === "anchored" ? ["field", "Express"] : scenario === "preexisting" ? [] : ["field"],
+        scenario,
+    );
+}
+{
+    let open = true;
+    const path = "/Work/brief";
+    const row = node("AXRow", {
+        children: [
+            node("AXTextField", { filename: "brief", filePath: path, target: "file", actions: ["AXOpen"] }),
+        ],
+    });
+    const sheet = node("AXSheet", {
+        identifier: "open-panel",
+        children: [
+            node("AXOutline", { children: [row] }),
+            node("AXButton", { identifier: "OKButton", target: "confirm", actions: ["AXPress"] }),
+        ],
+    });
+    const api = pages(
+        async () => window(open ? [sheet] : []),
+        async (cmd) => {
+            assert.deepEqual(cmd, {
+                target: "file",
+                action: "AXOpen",
+                expectedFilePath: path,
+                openPanelButton: "confirm",
+            });
+            open = false;
+            return { result: { nativeError: "error after closing" } };
+        },
+    );
+    assert.equal((await api.chooseFile(7, path)).status, "chosen");
 }
 console.log("Document, group, OCR fallback, dispatch and file-panel contracts passed.");

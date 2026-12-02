@@ -137,6 +137,72 @@ pub fn perform_ui_action(options: &Value) -> Result<Value, String> {
     perform_ui_action_cancellable(options, || false)
 }
 
+// NSOpenPanel's filename AXOpen can return an error and leave the directory
+// unchanged. Its Open button operates on the list's actual selection.
+fn open_selected_panel_row(
+    file: &native::Element,
+    button: &native::Element,
+    path: &str,
+    cancelled: &impl Fn() -> bool,
+) -> Result<Option<native::Error>, String> {
+    let native_error = |e: native::Error| e.to_string();
+    let same_panel = || -> Result<bool, native::Error> {
+        let Some(panel) = native::ancestor(file, "AXSheet")? else {
+            return Ok(false);
+        };
+        Ok(native::identified(&panel, "open-panel")?
+            && native::identified(button, "OKButton")?
+            && native::ancestor(button, "AXSheet")?.as_ref() == Some(&panel))
+    };
+    let row = native::ancestor(file, "AXRow")
+        .map_err(native_error)?
+        .ok_or("File row no longer available")?;
+    let table = native::element_attribute(&row, "AXParent")
+        .map_err(native_error)?
+        .ok_or("File list no longer available")?;
+    if !same_panel().map_err(native_error)?
+        || !native::matches_file_path(file, path).map_err(native_error)?
+        || !native::settable(&row, "AXSelected").map_err(native_error)?
+        || cancelled()
+    {
+        return Err("Cannot select the verified file in its open panel".into());
+    }
+    native::select_row(&row).map_err(native_error)?;
+    let limit = std::time::Instant::now() + std::time::Duration::from_millis(600);
+    loop {
+        if cancelled() {
+            return Err("File selection was cancelled before confirmation".into());
+        }
+        if native::sole_selected_row(&table, &row).map_err(native_error)?
+            && native::enabled(button).map_err(native_error)? == Some(true)
+        {
+            break;
+        }
+        if std::time::Instant::now() >= limit {
+            return Err("The file row was not the sole enabled selection".into());
+        }
+        thread::sleep(std::time::Duration::from_millis(15));
+    }
+    let selected = native::ancestor(file, "AXRow")
+        .map_err(native_error)?
+        .as_ref()
+        == Some(&row)
+        && native::element_attribute(&row, "AXParent")
+            .map_err(native_error)?
+            .as_ref()
+            == Some(&table)
+        && native::sole_selected_row(&table, &row).map_err(native_error)?;
+    if !accessibility::panel_confirm_for(
+        same_panel().map_err(native_error)?,
+        selected,
+        native::matches_file_path(file, path).map_err(native_error)?,
+        cancelled(),
+    ) {
+        return Err("The panel selection changed before confirmation".into());
+    }
+    Ok(native::perform_action(button, "AXPress").err())
+}
+
 pub fn perform_ui_action_cancellable(
     options: &Value,
     cancelled: impl Fn() -> bool + Send + 'static,
@@ -144,6 +210,9 @@ pub fn perform_ui_action_cancellable(
     let options: ActionOptions = decode(options, "performUIAction")?;
     if options.expected_file_path.is_some() && options.action != "AXOpen" {
         return Err("expectedFilePath requires AXOpen".into());
+    }
+    if options.open_panel_button.is_some() && options.expected_file_path.is_none() {
+        return Err("openPanelButton requires expectedFilePath".into());
     }
     let target = Target::parse(&options.target)?;
     submit(move |accessibility| {
@@ -200,7 +269,16 @@ pub fn perform_ui_action_cancellable(
                         "The action was cancelled or the file row changed before opening".into(),
                     );
                 }
-                if let Err(error) = native::perform_action(element, &options.action) {
+                let dispatch_error = if let Some(button_reference) = options.open_panel_button {
+                    let button = accessibility.target(Target::parse(&button_reference)?)?;
+                    if button.application.processIdentifier() != pid {
+                        return Err("The file and confirmation button have different owners".into());
+                    }
+                    open_selected_panel_row(element, &button.element, &expected, &cancelled)?
+                } else {
+                    native::perform_action(element, &options.action).err()
+                };
+                if let Some(error) = dispatch_error {
                     return Ok(
                         json!({"pid":pid,"target":target.name(),"action":options.action,"nativeError":error.to_string()}),
                     );
@@ -304,6 +382,7 @@ enum WindowSelection {
 #[serde(rename_all = "camelCase")]
 struct ActionOptions {
     expected_file_path: Option<String>,
+    open_panel_button: Option<String>,
     target: String,
     action: String,
     value: Option<Value>,

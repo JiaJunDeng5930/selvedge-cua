@@ -1,5 +1,13 @@
 // Present the current document or sheet, and re-resolve named controls on every edit.
-([readUI, readElement], windows, perform, makeWait, choose, readWindowText, makeFilePanel) => {
+(
+    [readUI, readElement],
+    windows,
+    perform,
+    makeWait,
+    [choose, detachedMenuFor],
+    readWindowText,
+    makeFilePanel,
+) => {
     const fields = [
         "role",
         "subrole",
@@ -58,11 +66,7 @@
         )
             throw Error("Use a windowId or {pid|bundleId,title?}");
         if (own(scope, "windowId")) {
-            if (
-                Object.keys(scope).length !== 1 ||
-                !Number.isInteger(scope.windowId) ||
-                scope.windowId <= 0
-            )
+            if (Object.keys(scope).length !== 1 || !Number.isInteger(scope.windowId) || scope.windowId <= 0)
                 throw Error("Invalid windowId scope");
             return [scope.windowId];
         }
@@ -95,12 +99,13 @@
             return { page, controls: [], text: "", complete: false };
         }
         const sheets = [],
-            documents = [];
-        function regions(n) {
-            if (n.role === "AXSheet" || n.subrole === "AXDialog" || n.role === "AXDialog")
-                sheets.push(n);
+            documents = [],
+            detachedMenus = [];
+        function regions(n, insidePicker = false) {
+            if (n.role === "AXSheet" || n.subrole === "AXDialog" || n.role === "AXDialog") sheets.push(n);
             else if (n.role === "AXWebArea") documents.push(n);
-            for (const child of n.children ?? []) regions(child);
+            else if (!insidePicker && n.role === "AXMenu") detachedMenus.push(n);
+            for (const child of n.children ?? []) regions(child, insidePicker || pickers.has(n.role));
         }
         regions(source.window);
         // Sheets take precedence over the document they cover. Multiple web
@@ -155,8 +160,7 @@
                 if (n.enabled === false) info.disabled = true;
                 controls.push({ info, n });
             } else if (proseRoles.has(n.role) && label && lines.at(-1) !== label) lines.push(label);
-            for (const child of n.children ?? [])
-                visit(child, within, insidePicker || pickers.has(n.role));
+            for (const child of n.children ?? []) visit(child, within, insidePicker || pickers.has(n.role));
         }
         visit(root);
         const text = lines.join("\n");
@@ -168,6 +172,7 @@
         return {
             page,
             controls,
+            detachedMenus,
             text,
             complete: !source.truncated && sheets.length < 2,
             content,
@@ -206,8 +211,16 @@
         if (!scoped.root || scoped.root.role !== modals[0].role) return full;
         return { ...shallow, window: { ...root, children: [scoped.root] }, truncated: scoped.truncated };
     }
-    async function snapshot(windowId) {
-        return view(await windowTree({ windowId, maxDepth: 32, maxNodes: 500, fields }), windowId);
+    async function snapshot(windowId, geometry = false) {
+        return view(
+            await windowTree({
+                windowId,
+                maxDepth: 32,
+                maxNodes: 500,
+                fields: geometry ? [...fields, "position", "size"] : fields,
+            }),
+            windowId,
+        );
     }
     async function readyView(windowId) {
         const first = await snapshot(windowId);
@@ -331,15 +344,13 @@
     }
     // Ignore transient disabled states and target epochs while waiting for navigation.
     function signature(v) {
-        return JSON.stringify([
-            v.text,
-            v.controls.map(({ info }) => [info.role, info.name, info.value]),
-        ]);
+        return JSON.stringify([v.text, v.controls.map(({ info }) => [info.role, info.name, info.value])]);
     }
     function contains(v, needle) {
         return v.text.includes(needle) || v.controls.some(({ info }) => info.name.includes(needle));
     }
     const poll = makeWait(async ({ windowId }) => snapshot(windowId));
+    const menuPoll = makeWait(({ windowId }) => snapshot(windowId, true));
     async function exposeMenu(current, step, timing, send) {
         const found = matches(current, step),
             n = found[0]?.n;
@@ -354,15 +365,57 @@
         );
         if (decision === "skip") return { current, items: existing };
         if (decision !== "send") return { current, reason: decision };
+        if (current.detachedMenus.length) return { current, reason: "another menu is already open" };
         await send({ target: n.target, action: open });
-        const opened = await poll(timing, (v) => {
+        // WebKit puts the AppKit menu beside the web view. Its selected item
+        // covers the popup field, even though the field has no AX children.
+        let items, menu;
+        const opened = await menuPoll(timing, (v) => {
             const controls = matches(v, step);
-            return v.complete && controls.length === 1 && menuItems(controls[0].n).length > 0;
+            if (!v.complete || controls.length !== 1) return false;
+            const owner = controls[0].n;
+            items = menuItems(owner);
+            if (items.length) {
+                menu = (owner.children ?? []).find((c) => c.role === "AXMenu");
+                return true;
+            }
+            const candidate = v.detachedMenus[0];
+            if (!candidate) return false;
+            items = menuItems(candidate);
+            const x = owner.position?.x + owner.size?.width / 2;
+            const y = owner.position?.y + owner.size?.height / 2;
+            const anchored = items.some(
+                (i) =>
+                    optionName(i) === owner.value &&
+                    x >= i.position?.x &&
+                    x < i.position?.x + i.size?.width &&
+                    y >= i.position?.y &&
+                    y < i.position?.y + i.size?.height,
+            );
+            if (!detachedMenuFor(!current.detachedMenus.length, v.detachedMenus.length === 1, anchored))
+                return false;
+            menu = candidate;
+            return true;
         });
         current = opened.ui;
         if (opened.status !== "matched")
-            return { current, reason: "no options observed under the named control" };
-        return { current, items: menuItems(matches(current, step)[0].n), opened: true };
+            return { current, reason: "no options observed for the named control" };
+        return { current, items, menu, opened: true };
+    }
+    async function closeOpenedMenu(menu, step, timing, send) {
+        if (!menu.opened) return {};
+        if (!advertised(menu.menu, ["AXCancel"])) return { opened: true };
+        await send({ target: menu.menu.target, action: "AXCancel" });
+        const closed = await poll(timing, (v) => {
+            const controls = matches(v, step);
+            return (
+                v.complete &&
+                !v.detachedMenus.length &&
+                controls.length === 1 &&
+                !menuItems(controls[0].n).length
+            );
+        });
+        return closed.status === "matched" ? {} : { closeUnconfirmed: true };
     }
     async function options(scope, name, within) {
         if (
@@ -387,21 +440,7 @@
         if (menu.reason)
             return { status: "blocked", reason: menu.reason, page: menu.current.page, ...diagnostics() };
         const result = { status: "ready", options: menu.items.map(optionSummary) };
-        if (menu.opened) {
-            // Close only the target's own menu and only when this read opened it.
-            const owner = matches(menu.current, step)[0].n;
-            const closable = (owner.children ?? []).filter(
-                (n) => n.role === "AXMenu" && n.actions?.includes("AXCancel"),
-            );
-            if (closable.length === 1) {
-                await send({ target: closable[0].target, action: "AXCancel" });
-                const closed = await poll(timing, (v) => {
-                    const controls = matches(v, step);
-                    return v.complete && controls.length === 1 && menuItems(controls[0].n).length === 0;
-                });
-                if (closed.status !== "matched") result.closeUnconfirmed = true;
-            } else result.opened = true;
-        }
+        Object.assign(result, await closeOpenedMenu(menu, step, timing, send));
         return { ...result, ...diagnostics() };
     }
     async function act(scope, actions, options = {}) {
@@ -480,7 +519,19 @@
                     !!pick,
                     false,
                 );
-                if (eligible !== "send") return stop(eligible);
+                if (eligible !== "send") {
+                    const closed = await closeOpenedMenu(
+                        menu,
+                        step,
+                        { windowId, timeoutMs, intervalMs },
+                        send,
+                    );
+                    return {
+                        ...stop(eligible),
+                        options: menu.items.slice(0, 24).map(optionSummary),
+                        ...closed,
+                    };
+                }
                 await send({ target: item.target, action: pick });
             } else {
                 await send(
