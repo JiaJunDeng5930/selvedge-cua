@@ -1,8 +1,10 @@
 {
   "baseline": "83e2f9c",
-  "implementation": "fcc0f13",
+  "implementation": "cb9bd28",
+  "nativeControlsImplementation": "a8d3d90",
+  "dropdownImplementation": "fcc0f13",
   "initialDocumentImplementation": "0835f6a",
-  "installedExecutableSha256": "7b4e7ce6c0ab5d0b0c25e47e3407d622f24cdf1fadf058ddc555c5a2391a91f0",
+  "installedExecutableSha256": "30b7e833ee87925314082350ded16f8402021256a02d31bd2185e043ea4d0665",
   "historyResponseColumns": [
     "responses",
     "inputIncludingCache",
@@ -762,6 +764,224 @@
       }
     },
     {
+      "run": "controlled-final-handoff-36",
+      "surface": "macOS desktop",
+      "phase": "cb9bd28 with secondary windows initially showing only their frame",
+      "case": "handoff",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 55.62,
+      "calls": 3,
+      "applicationOutcome": {
+        "events": [
+          {
+            "submitted": {
+              "arrival": "11:30",
+              "host": "Morgan Vale",
+              "room": "Lake",
+              "booking": "NW-36"
+            },
+            "destination": "Planning"
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "secondaryWindows": "frame only until raised",
+      "inputIncludingCache": 111998,
+      "cachedInput": 92032,
+      "uncachedInput": 19966,
+      "output": 269,
+      "timeBreakdown": {
+        "firstCallSeconds": 16.275,
+        "completedToolSeconds": 12.069,
+        "lastReturnToExitSeconds": 21.583,
+        "outsideCompletedToolSeconds": 43.551
+      }
+    },
+    {
+      "run": "controlled-final-packet-36",
+      "surface": "macOS desktop",
+      "phase": "cb9bd28 with secondary windows initially showing only their frame",
+      "case": "packet",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 61.01,
+      "calls": 3,
+      "applicationOutcome": {
+        "events": [
+          {
+            "desk": "Reading file 1",
+            "title": "After the flood",
+            "page": 0,
+            "correct": true,
+            "answer": "Harpsichord"
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 1"
+          },
+          {
+            "title": "The field trial",
+            "page": 0,
+            "answer": "The April comparison could not isolate a fertilizer effect",
+            "correct": true,
+            "desk": "Reading file 2"
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 2"
+          },
+          {
+            "title": "The evening service",
+            "correct": true,
+            "page": 0,
+            "desk": "Reading file 3",
+            "answer": "Footbridge"
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 3"
+          },
+          {
+            "desk": "Reading file 4",
+            "correct": true,
+            "answer": "The untouched painting also brightened",
+            "page": 0,
+            "title": "Borrowed light"
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 4"
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "secondaryWindows": "frame only until raised",
+      "inputIncludingCache": 127812,
+      "cachedInput": 114048,
+      "uncachedInput": 13764,
+      "output": 381,
+      "timeBreakdown": {
+        "firstCallSeconds": 14.05,
+        "completedToolSeconds": 13.729,
+        "lastReturnToExitSeconds": 26.467,
+        "outsideCompletedToolSeconds": 47.281
+      }
+    },
+    {
+      "run": "controlled-previous-handoff-36",
+      "surface": "macOS desktop",
+      "phase": "a8d3d90 with secondary windows initially showing only their frame",
+      "case": "handoff",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 129.68,
+      "calls": 14,
+      "applicationOutcome": {
+        "events": [
+          {
+            "submitted": {
+              "arrival": "11:30",
+              "host": "Morgan Vale",
+              "room": "Lake",
+              "booking": "NW-36"
+            },
+            "destination": "Planning"
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "secondaryWindows": "frame only until raised",
+      "inputIncludingCache": 400941,
+      "cachedInput": 370176,
+      "uncachedInput": 30765,
+      "output": 674,
+      "timeBreakdown": {
+        "firstCallSeconds": 17.489,
+        "completedToolSeconds": 49.509,
+        "lastReturnToExitSeconds": 28.449,
+        "outsideCompletedToolSeconds": 80.171
+      }
+    },
+    {
+      "run": "controlled-previous-packet-36",
+      "surface": "macOS desktop",
+      "phase": "a8d3d90 with secondary windows initially showing only their frame",
+      "case": "packet",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 85.95,
+      "calls": 8,
+      "applicationOutcome": {
+        "events": [
+          {
+            "page": 0,
+            "correct": true,
+            "desk": "Reading file 1",
+            "answer": "Harpsichord",
+            "title": "After the flood"
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 1"
+          },
+          {
+            "correct": true,
+            "answer": "The April comparison could not isolate a fertilizer effect",
+            "page": 0,
+            "desk": "Reading file 2",
+            "title": "The field trial"
+          },
+          {
+            "desk": "Reading file 2",
+            "complete": true
+          },
+          {
+            "title": "The evening service",
+            "answer": "Footbridge",
+            "correct": true,
+            "desk": "Reading file 3",
+            "page": 0
+          },
+          {
+            "desk": "Reading file 3",
+            "complete": true
+          },
+          {
+            "desk": "Reading file 4",
+            "page": 0,
+            "answer": "The untouched painting also brightened",
+            "correct": true,
+            "title": "Borrowed light"
+          },
+          {
+            "desk": "Reading file 4",
+            "complete": true
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "secondaryWindows": "frame only until raised",
+      "inputIncludingCache": 238331,
+      "cachedInput": 224256,
+      "uncachedInput": 14075,
+      "output": 622,
+      "timeBreakdown": {
+        "firstCallSeconds": 14.519,
+        "completedToolSeconds": 21.362,
+        "lastReturnToExitSeconds": 30.112,
+        "outsideCompletedToolSeconds": 64.588
+      }
+    },
+    {
       "run": "corrected-menu-checked-cloze-46",
       "surface": "headless Chromium",
       "phase": "dropdown candidate with child pagination in the fixture",
@@ -835,6 +1055,405 @@
           "calls": 5,
           "milliseconds": 8.044291999998677
         }
+      }
+    },
+    {
+      "run": "delivered-attachment-36",
+      "surface": "macOS desktop",
+      "phase": "installed a8d3d90 on the unlocked desktop",
+      "case": "attachment",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 121.87,
+      "calls": 3,
+      "applicationOutcome": {
+        "selectionCallbacks": [
+          "chosen"
+        ],
+        "selectedRelativeToFiles": "Evidence/visit 36.txt"
+      },
+      "inputIncludingCache": 149266,
+      "cachedInput": 117120,
+      "uncachedInput": 32146,
+      "output": 257,
+      "timeBreakdown": {
+        "firstCallSeconds": 85.507,
+        "completedToolSeconds": 15.87,
+        "lastReturnToExitSeconds": 14.189,
+        "outsideCompletedToolSeconds": 106.0
+      }
+    },
+    {
+      "run": "delivered-calendar-36",
+      "surface": "macOS desktop",
+      "phase": "installed a8d3d90 on the unlocked desktop",
+      "case": "calendar",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 70.52,
+      "calls": 5,
+      "applicationOutcome": {
+        "events": [
+          {
+            "registered": true
+          },
+          {
+            "calendar": {
+              "alert": "90",
+              "title": "Field notes",
+              "room": "Maple",
+              "time": "10:30",
+              "date": "2031-05-10"
+            }
+          },
+          {
+            "calendar": {
+              "alert": "90",
+              "title": "Source review",
+              "room": "Cedar",
+              "time": "14:15",
+              "date": "2031-05-11"
+            }
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 156831,
+      "cachedInput": 136832,
+      "uncachedInput": 19999,
+      "output": 485,
+      "timeBreakdown": {
+        "firstCallSeconds": 15.045,
+        "completedToolSeconds": 17.775,
+        "lastReturnToExitSeconds": 26.263,
+        "outsideCompletedToolSeconds": 52.745
+      }
+    },
+    {
+      "run": "delivered-cloze-46",
+      "surface": "macOS desktop",
+      "phase": "installed a8d3d90 on the unlocked desktop",
+      "case": "cloze",
+      "seed": 46,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 64.19,
+      "calls": 4,
+      "applicationOutcome": {
+        "events": [
+          {
+            "correct": 4,
+            "cloze": [
+              "before",
+              "floats",
+              "a broken latch",
+              "after"
+            ]
+          }
+        ],
+        "receipt": "R-46-746"
+      },
+      "inputIncludingCache": 136013,
+      "cachedInput": 124672,
+      "uncachedInput": 11341,
+      "output": 311,
+      "timeBreakdown": {
+        "firstCallSeconds": 16.609,
+        "completedToolSeconds": 14.614,
+        "lastReturnToExitSeconds": 23.855,
+        "outsideCompletedToolSeconds": 49.576
+      }
+    },
+    {
+      "run": "delivered-form-36",
+      "surface": "macOS desktop",
+      "phase": "installed a8d3d90 on the unlocked desktop",
+      "case": "form",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 63.66,
+      "calls": 4,
+      "applicationOutcome": {
+        "events": [
+          {
+            "review": {
+              "email": "robin36@example.test",
+              "onsite": true,
+              "org": "North Point",
+              "purpose": "Design review",
+              "full": "Robin Ellis",
+              "ref": "G-36"
+            }
+          },
+          {
+            "submitted": {
+              "onsite": true,
+              "full": "Robin Ellis",
+              "purpose": "Design review",
+              "org": "North Point",
+              "email": "robin36@example.test",
+              "ref": "G-36"
+            }
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 134555,
+      "cachedInput": 124160,
+      "uncachedInput": 10395,
+      "output": 333,
+      "timeBreakdown": {
+        "firstCallSeconds": 15.828,
+        "completedToolSeconds": 12.062,
+        "lastReturnToExitSeconds": 27.308,
+        "outsideCompletedToolSeconds": 51.598
+      }
+    },
+    {
+      "run": "delivered-handoff-36",
+      "surface": "macOS desktop",
+      "phase": "installed a8d3d90 on the unlocked desktop",
+      "case": "handoff",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 126.79,
+      "calls": 12,
+      "applicationOutcome": {
+        "events": [
+          {
+            "destination": "Planning",
+            "submitted": {
+              "arrival": "11:30",
+              "host": "Morgan Vale",
+              "room": "Lake",
+              "booking": "NW-36"
+            }
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 348432,
+      "cachedInput": 317696,
+      "uncachedInput": 30736,
+      "output": 714,
+      "timeBreakdown": {
+        "firstCallSeconds": 15.928,
+        "completedToolSeconds": 50.368,
+        "lastReturnToExitSeconds": 28.751,
+        "outsideCompletedToolSeconds": 76.422
+      }
+    },
+    {
+      "run": "delivered-packet-36",
+      "surface": "macOS desktop",
+      "phase": "installed a8d3d90 on the unlocked desktop",
+      "case": "packet",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 101.53,
+      "calls": 8,
+      "applicationOutcome": {
+        "events": [
+          {
+            "title": "After the flood",
+            "correct": true,
+            "answer": "Harpsichord",
+            "page": 0,
+            "desk": "Reading file 1"
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 1"
+          },
+          {
+            "desk": "Reading file 2",
+            "page": 0,
+            "answer": "The April comparison could not isolate a fertilizer effect",
+            "correct": true,
+            "title": "The field trial"
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 2"
+          },
+          {
+            "title": "The evening service",
+            "page": 0,
+            "answer": "Footbridge",
+            "desk": "Reading file 3",
+            "correct": true
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 3"
+          },
+          {
+            "desk": "Reading file 4",
+            "title": "Borrowed light",
+            "correct": true,
+            "page": 0,
+            "answer": "The untouched painting also brightened"
+          },
+          {
+            "desk": "Reading file 4",
+            "complete": true
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 270507,
+      "cachedInput": 239360,
+      "uncachedInput": 31147,
+      "output": 624,
+      "timeBreakdown": {
+        "firstCallSeconds": 20.57,
+        "completedToolSeconds": 31.464,
+        "lastReturnToExitSeconds": 30.159,
+        "outsideCompletedToolSeconds": 70.066
+      }
+    },
+    {
+      "run": "delivered-questionnaire-36",
+      "surface": "macOS desktop",
+      "phase": "installed a8d3d90 on the unlocked desktop",
+      "case": "questionnaire",
+      "seed": 36,
+      "correct": false,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 65.83,
+      "calls": 3,
+      "applicationOutcome": {
+        "events": [
+          {
+            "correct": 4,
+            "answers": [
+              "No",
+              "No",
+              "No",
+              "Yes",
+              "Yes"
+            ]
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 129949,
+      "cachedInput": 115328,
+      "uncachedInput": 14621,
+      "output": 400,
+      "timeBreakdown": {
+        "firstCallSeconds": 21.919,
+        "completedToolSeconds": 12.654,
+        "lastReturnToExitSeconds": 23.431,
+        "outsideCompletedToolSeconds": 53.176
+      }
+    },
+    {
+      "run": "delivered-questionnaire-85",
+      "surface": "macOS desktop",
+      "phase": "installed a8d3d90 on the unlocked desktop",
+      "case": "questionnaire",
+      "seed": 85,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 50.39,
+      "calls": 2,
+      "applicationOutcome": {
+        "events": [
+          {
+            "answers": [
+              "No",
+              "Yes",
+              "No",
+              "Yes",
+              "No"
+            ],
+            "correct": 5
+          }
+        ],
+        "receipt": "R-85-738"
+      },
+      "inputIncludingCache": 102411,
+      "cachedInput": 88576,
+      "uncachedInput": 13835,
+      "output": 263,
+      "timeBreakdown": {
+        "firstCallSeconds": 17.886,
+        "completedToolSeconds": 8.95,
+        "lastReturnToExitSeconds": 19.067,
+        "outsideCompletedToolSeconds": 41.44
+      }
+    },
+    {
+      "run": "delivered-reading-36",
+      "surface": "macOS desktop",
+      "phase": "installed a8d3d90 on the unlocked desktop",
+      "case": "reading",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 65.2,
+      "calls": 5,
+      "applicationOutcome": {
+        "events": [
+          {
+            "page": 0,
+            "title": "After the flood",
+            "correct": true,
+            "desk": "Reading desk",
+            "answer": "Harpsichord"
+          },
+          {
+            "answer": "The April comparison could not isolate a fertilizer effect",
+            "title": "The field trial",
+            "correct": true,
+            "desk": "Reading desk",
+            "page": 1
+          },
+          {
+            "answer": "Footbridge",
+            "page": 2,
+            "correct": true,
+            "title": "The evening service",
+            "desk": "Reading desk"
+          },
+          {
+            "answer": "The untouched painting also brightened",
+            "title": "Borrowed light",
+            "correct": true,
+            "page": 3,
+            "desk": "Reading desk"
+          },
+          {
+            "complete": true,
+            "desk": "Reading desk"
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 178910,
+      "cachedInput": 152192,
+      "uncachedInput": 26718,
+      "output": 304,
+      "timeBreakdown": {
+        "firstCallSeconds": 15.778,
+        "completedToolSeconds": 10.703,
+        "lastReturnToExitSeconds": 28.209,
+        "outsideCompletedToolSeconds": 54.497
       }
     },
     {
@@ -987,6 +1606,255 @@
           "calls": 6,
           "milliseconds": 16.241415999997116
         }
+      }
+    },
+    {
+      "run": "native-baseline-attachment-36",
+      "surface": "macOS desktop",
+      "phase": "83e2f9c on the unlocked desktop",
+      "case": "attachment",
+      "seed": 36,
+      "correct": false,
+      "exit": "timeout",
+      "externalToolItems": [],
+      "seconds": 300.01,
+      "calls": 35,
+      "applicationOutcome": {
+        "selectionCallbacks": [],
+        "selectedRelativeToFiles": null
+      },
+      "timeBreakdown": {
+        "firstCallSeconds": 14.928,
+        "completedToolSeconds": 90.344,
+        "lastReturnToExitSeconds": 0.044,
+        "outsideCompletedToolSeconds": 209.666
+      }
+    },
+    {
+      "run": "native-baseline-calendar-36",
+      "surface": "macOS desktop",
+      "phase": "83e2f9c on the unlocked desktop",
+      "case": "calendar",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 286.75,
+      "calls": 28,
+      "applicationOutcome": {
+        "events": [
+          {
+            "registered": true
+          },
+          {
+            "calendar": {
+              "alert": "90",
+              "title": "Field notes",
+              "room": "Maple",
+              "time": "10:30",
+              "date": "2031-05-10"
+            }
+          },
+          {
+            "calendar": {
+              "title": "Source review",
+              "alert": "90",
+              "room": "Cedar",
+              "time": "14:15",
+              "date": "2031-05-11"
+            }
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 1037679,
+      "cachedInput": 982016,
+      "uncachedInput": 55663,
+      "output": 2621,
+      "timeBreakdown": {
+        "firstCallSeconds": 17.546,
+        "completedToolSeconds": 138.213,
+        "lastReturnToExitSeconds": 30.427,
+        "outsideCompletedToolSeconds": 148.537
+      }
+    },
+    {
+      "run": "native-baseline-cloze-46",
+      "surface": "macOS desktop",
+      "phase": "83e2f9c on the unlocked desktop",
+      "case": "cloze",
+      "seed": 46,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 261.83,
+      "calls": 25,
+      "applicationOutcome": {
+        "events": [
+          {
+            "cloze": [
+              "before",
+              "floats",
+              "a broken latch",
+              "after"
+            ],
+            "correct": 4
+          }
+        ],
+        "receipt": "R-46-746"
+      },
+      "inputIncludingCache": 923504,
+      "cachedInput": 860672,
+      "uncachedInput": 62832,
+      "output": 4621,
+      "timeBreakdown": {
+        "firstCallSeconds": 14.71,
+        "completedToolSeconds": 106.686,
+        "lastReturnToExitSeconds": 8.508,
+        "outsideCompletedToolSeconds": 155.144
+      }
+    },
+    {
+      "run": "native-baseline-handoff-36",
+      "surface": "macOS desktop",
+      "phase": "83e2f9c on the unlocked desktop",
+      "case": "handoff",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 288.49,
+      "calls": 23,
+      "applicationOutcome": {
+        "events": [
+          {
+            "destination": "Planning",
+            "submitted": {
+              "arrival": "11:30",
+              "host": "Morgan Vale",
+              "room": "Lake",
+              "booking": "NW-36"
+            }
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 753418,
+      "cachedInput": 693120,
+      "uncachedInput": 60298,
+      "output": 2895,
+      "timeBreakdown": {
+        "firstCallSeconds": 16.716,
+        "completedToolSeconds": 139.751,
+        "lastReturnToExitSeconds": 34.771,
+        "outsideCompletedToolSeconds": 148.739
+      }
+    },
+    {
+      "run": "native-baseline-packet-36",
+      "surface": "macOS desktop",
+      "phase": "83e2f9c on the unlocked desktop",
+      "case": "packet",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 97.03,
+      "calls": 9,
+      "applicationOutcome": {
+        "events": [
+          {
+            "correct": true,
+            "page": 0,
+            "answer": "Harpsichord",
+            "desk": "Reading file 1",
+            "title": "After the flood"
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 1"
+          },
+          {
+            "desk": "Reading file 2",
+            "answer": "The April comparison could not isolate a fertilizer effect",
+            "correct": true,
+            "page": 0,
+            "title": "The field trial"
+          },
+          {
+            "correct": true,
+            "answer": "Footbridge",
+            "desk": "Reading file 3",
+            "page": 0,
+            "title": "The evening service"
+          },
+          {
+            "answer": "The untouched painting also brightened",
+            "page": 0,
+            "desk": "Reading file 4",
+            "correct": true,
+            "title": "Borrowed light"
+          },
+          {
+            "desk": "Reading file 2",
+            "complete": true
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 3"
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 4"
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 281613,
+      "cachedInput": 235904,
+      "uncachedInput": 45709,
+      "output": 834,
+      "timeBreakdown": {
+        "firstCallSeconds": 17.305,
+        "completedToolSeconds": 21.002,
+        "lastReturnToExitSeconds": 29.812,
+        "outsideCompletedToolSeconds": 76.028
+      }
+    },
+    {
+      "run": "native-production-cloze-46",
+      "surface": "macOS desktop",
+      "phase": "installed fcc0f13 before the native menu fix",
+      "case": "cloze",
+      "seed": 46,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 264.84,
+      "calls": 23,
+      "applicationOutcome": {
+        "events": [
+          {
+            "correct": 4,
+            "cloze": [
+              "before",
+              "floats",
+              "a broken latch",
+              "after"
+            ]
+          }
+        ],
+        "receipt": "R-46-746"
+      },
+      "inputIncludingCache": 792202,
+      "cachedInput": 763520,
+      "uncachedInput": 28682,
+      "output": 2131,
+      "timeBreakdown": {
+        "firstCallSeconds": 15.093,
+        "completedToolSeconds": 85.648,
+        "lastReturnToExitSeconds": 16.799,
+        "outsideCompletedToolSeconds": 179.192
       }
     },
     {
@@ -1756,6 +2624,621 @@
           "milliseconds": 4.407249999996566
         }
       }
+    },
+    {
+      "run": "window-final-attachment-36",
+      "surface": "macOS desktop",
+      "phase": "installed cb9bd28 on the unlocked desktop",
+      "case": "attachment",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 42.46,
+      "calls": 2,
+      "applicationOutcome": {
+        "selectionCallbacks": [
+          "chosen"
+        ],
+        "selectedRelativeToFiles": "Evidence/visit 36.txt"
+      },
+      "inputIncludingCache": 100853,
+      "cachedInput": 75776,
+      "uncachedInput": 25077,
+      "output": 231,
+      "timeBreakdown": {
+        "firstCallSeconds": 17.255,
+        "completedToolSeconds": 9.962,
+        "lastReturnToExitSeconds": 10.484,
+        "outsideCompletedToolSeconds": 32.498
+      }
+    },
+    {
+      "run": "window-final-calendar-36",
+      "surface": "macOS desktop",
+      "phase": "installed cb9bd28 on the unlocked desktop",
+      "case": "calendar",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 75.63,
+      "calls": 5,
+      "applicationOutcome": {
+        "events": [
+          {
+            "registered": true
+          },
+          {
+            "calendar": {
+              "alert": "90",
+              "title": "Field notes",
+              "room": "Maple",
+              "time": "10:30",
+              "date": "2031-05-10"
+            }
+          },
+          {
+            "calendar": {
+              "alert": "90",
+              "title": "Source review",
+              "room": "Cedar",
+              "time": "14:15",
+              "date": "2031-05-11"
+            }
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 157573,
+      "cachedInput": 146816,
+      "uncachedInput": 10757,
+      "output": 516,
+      "timeBreakdown": {
+        "firstCallSeconds": 17.36,
+        "completedToolSeconds": 15.67,
+        "lastReturnToExitSeconds": 30.443,
+        "outsideCompletedToolSeconds": 59.96
+      }
+    },
+    {
+      "run": "window-final-cloze-46",
+      "surface": "macOS desktop",
+      "phase": "installed cb9bd28 on the unlocked desktop",
+      "case": "cloze",
+      "seed": 46,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 68.23,
+      "calls": 4,
+      "applicationOutcome": {
+        "events": [
+          {
+            "correct": 4,
+            "cloze": [
+              "before",
+              "floats",
+              "a broken latch",
+              "after"
+            ]
+          }
+        ],
+        "receipt": "R-46-746"
+      },
+      "inputIncludingCache": 136065,
+      "cachedInput": 114688,
+      "uncachedInput": 21377,
+      "output": 318,
+      "timeBreakdown": {
+        "firstCallSeconds": 16.765,
+        "completedToolSeconds": 13.697,
+        "lastReturnToExitSeconds": 28.507,
+        "outsideCompletedToolSeconds": 54.533
+      }
+    },
+    {
+      "run": "window-final-form-36",
+      "surface": "macOS desktop",
+      "phase": "installed cb9bd28 on the unlocked desktop",
+      "case": "form",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 66.03,
+      "calls": 4,
+      "applicationOutcome": {
+        "events": [
+          {
+            "review": {
+              "onsite": true,
+              "email": "robin36@example.test",
+              "org": "North Point",
+              "full": "Robin Ellis",
+              "purpose": "Design review",
+              "ref": "G-36"
+            }
+          },
+          {
+            "submitted": {
+              "onsite": true,
+              "purpose": "Design review",
+              "full": "Robin Ellis",
+              "email": "robin36@example.test",
+              "org": "North Point",
+              "ref": "G-36"
+            }
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 152949,
+      "cachedInput": 126720,
+      "uncachedInput": 26229,
+      "output": 329,
+      "timeBreakdown": {
+        "firstCallSeconds": 22.366,
+        "completedToolSeconds": 13.416,
+        "lastReturnToExitSeconds": 21.073,
+        "outsideCompletedToolSeconds": 52.614
+      }
+    },
+    {
+      "run": "window-final-handoff-23",
+      "surface": "macOS desktop",
+      "phase": "installed cb9bd28 on the unlocked desktop",
+      "case": "handoff",
+      "seed": 23,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 46.25,
+      "calls": 2,
+      "applicationOutcome": {
+        "events": [
+          {
+            "submitted": {
+              "arrival": "13:30",
+              "host": "Morgan Vale",
+              "room": "Quarry",
+              "booking": "NW-23"
+            },
+            "destination": "Planning"
+          }
+        ],
+        "receipt": "R-23-723"
+      },
+      "inputIncludingCache": 88908,
+      "cachedInput": 62976,
+      "uncachedInput": 25932,
+      "output": 218,
+      "timeBreakdown": {
+        "firstCallSeconds": 15.821,
+        "completedToolSeconds": 9.504,
+        "lastReturnToExitSeconds": 17.908,
+        "outsideCompletedToolSeconds": 36.746
+      }
+    },
+    {
+      "run": "window-final-handoff-36",
+      "surface": "macOS desktop",
+      "phase": "installed cb9bd28 on the unlocked desktop",
+      "case": "handoff",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 50.07,
+      "calls": 2,
+      "applicationOutcome": {
+        "events": [
+          {
+            "submitted": {
+              "arrival": "11:30",
+              "host": "Morgan Vale",
+              "room": "Lake",
+              "booking": "NW-36"
+            },
+            "destination": "Planning"
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 101339,
+      "cachedInput": 88064,
+      "uncachedInput": 13275,
+      "output": 242,
+      "timeBreakdown": {
+        "firstCallSeconds": 17.3,
+        "completedToolSeconds": 8.431,
+        "lastReturnToExitSeconds": 20.433,
+        "outsideCompletedToolSeconds": 41.639
+      }
+    },
+    {
+      "run": "window-final-packet-23",
+      "surface": "macOS desktop",
+      "phase": "installed cb9bd28 on the unlocked desktop",
+      "case": "packet",
+      "seed": 23,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 63.81,
+      "calls": 2,
+      "applicationOutcome": {
+        "events": [
+          {
+            "page": 0,
+            "desk": "Reading file 1",
+            "title": "Borrowed light",
+            "answer": "The untouched painting also brightened",
+            "correct": true
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 1"
+          },
+          {
+            "title": "After the flood",
+            "desk": "Reading file 2",
+            "page": 0,
+            "correct": true,
+            "answer": "Harpsichord"
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 2"
+          },
+          {
+            "title": "The field trial",
+            "desk": "Reading file 3",
+            "answer": "The April comparison could not isolate a fertilizer effect",
+            "page": 0,
+            "correct": true
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 3"
+          },
+          {
+            "title": "The evening service",
+            "page": 0,
+            "correct": true,
+            "answer": "Footbridge",
+            "desk": "Reading file 4"
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 4"
+          }
+        ],
+        "receipt": "R-23-723"
+      },
+      "inputIncludingCache": 103029,
+      "cachedInput": 88832,
+      "uncachedInput": 14197,
+      "output": 336,
+      "timeBreakdown": {
+        "firstCallSeconds": 20.377,
+        "completedToolSeconds": 8.385,
+        "lastReturnToExitSeconds": 31.02,
+        "outsideCompletedToolSeconds": 55.425
+      }
+    },
+    {
+      "run": "window-final-packet-36",
+      "surface": "macOS desktop",
+      "phase": "installed cb9bd28 on the unlocked desktop",
+      "case": "packet",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 44.27,
+      "calls": 2,
+      "applicationOutcome": {
+        "events": [
+          {
+            "page": 0,
+            "desk": "Reading file 1",
+            "title": "After the flood",
+            "answer": "Harpsichord",
+            "correct": true
+          },
+          {
+            "desk": "Reading file 1",
+            "complete": true
+          },
+          {
+            "desk": "Reading file 2",
+            "answer": "The April comparison could not isolate a fertilizer effect",
+            "title": "The field trial",
+            "correct": true,
+            "page": 0
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 2"
+          },
+          {
+            "desk": "Reading file 3",
+            "correct": true,
+            "page": 0,
+            "title": "The evening service",
+            "answer": "Footbridge"
+          },
+          {
+            "complete": true,
+            "desk": "Reading file 3"
+          },
+          {
+            "answer": "The untouched painting also brightened",
+            "desk": "Reading file 4",
+            "page": 0,
+            "title": "Borrowed light",
+            "correct": true
+          },
+          {
+            "desk": "Reading file 4",
+            "complete": true
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 90629,
+      "cachedInput": 71424,
+      "uncachedInput": 19205,
+      "output": 348,
+      "timeBreakdown": {
+        "firstCallSeconds": 15.433,
+        "completedToolSeconds": 8.532,
+        "lastReturnToExitSeconds": 16.446,
+        "outsideCompletedToolSeconds": 35.738
+      }
+    },
+    {
+      "run": "window-final-questionnaire-36",
+      "surface": "macOS desktop",
+      "phase": "installed cb9bd28 on the unlocked desktop",
+      "case": "questionnaire",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 46.58,
+      "calls": 2,
+      "applicationOutcome": {
+        "events": [
+          {
+            "correct": 5,
+            "answers": [
+              "No",
+              "Yes",
+              "No",
+              "Yes",
+              "Yes"
+            ]
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 90197,
+      "cachedInput": 79360,
+      "uncachedInput": 10837,
+      "output": 324,
+      "timeBreakdown": {
+        "firstCallSeconds": 16.713,
+        "completedToolSeconds": 6.583,
+        "lastReturnToExitSeconds": 16.166,
+        "outsideCompletedToolSeconds": 39.997
+      }
+    },
+    {
+      "run": "window-final-questionnaire-84",
+      "surface": "macOS desktop",
+      "phase": "installed cb9bd28 on the unlocked desktop",
+      "case": "questionnaire",
+      "seed": 84,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 42.68,
+      "calls": 2,
+      "applicationOutcome": {
+        "events": [
+          {
+            "correct": 5,
+            "answers": [
+              "No",
+              "Yes",
+              "No",
+              "Yes",
+              "Yes"
+            ]
+          }
+        ],
+        "receipt": "R-84-737"
+      },
+      "inputIncludingCache": 90190,
+      "cachedInput": 79360,
+      "uncachedInput": 10830,
+      "output": 257,
+      "timeBreakdown": {
+        "firstCallSeconds": 13.834,
+        "completedToolSeconds": 10.12,
+        "lastReturnToExitSeconds": 14.268,
+        "outsideCompletedToolSeconds": 32.56
+      }
+    },
+    {
+      "run": "window-final-questionnaire-85",
+      "surface": "macOS desktop",
+      "phase": "installed cb9bd28 on the unlocked desktop",
+      "case": "questionnaire",
+      "seed": 85,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 53.64,
+      "calls": 2,
+      "applicationOutcome": {
+        "events": [
+          {
+            "answers": [
+              "No",
+              "Yes",
+              "No",
+              "Yes",
+              "No"
+            ],
+            "correct": 5
+          }
+        ],
+        "receipt": "R-85-738"
+      },
+      "inputIncludingCache": 102447,
+      "cachedInput": 88576,
+      "uncachedInput": 13871,
+      "output": 247,
+      "timeBreakdown": {
+        "firstCallSeconds": 21.117,
+        "completedToolSeconds": 9.544,
+        "lastReturnToExitSeconds": 18.739,
+        "outsideCompletedToolSeconds": 44.096
+      }
+    },
+    {
+      "run": "window-final-reading-36",
+      "surface": "macOS desktop",
+      "phase": "installed cb9bd28 on the unlocked desktop",
+      "case": "reading",
+      "seed": 36,
+      "correct": true,
+      "exit": 0,
+      "externalToolItems": [],
+      "seconds": 70.13,
+      "calls": 5,
+      "applicationOutcome": {
+        "events": [
+          {
+            "desk": "Reading desk",
+            "title": "After the flood",
+            "page": 0,
+            "correct": true,
+            "answer": "Harpsichord"
+          },
+          {
+            "page": 1,
+            "title": "The field trial",
+            "desk": "Reading desk",
+            "correct": true,
+            "answer": "The April comparison could not isolate a fertilizer effect"
+          },
+          {
+            "desk": "Reading desk",
+            "page": 2,
+            "title": "The evening service",
+            "answer": "Footbridge",
+            "correct": true
+          },
+          {
+            "correct": true,
+            "answer": "The untouched painting also brightened",
+            "page": 3,
+            "desk": "Reading desk",
+            "title": "Borrowed light"
+          },
+          {
+            "complete": true,
+            "desk": "Reading desk"
+          }
+        ],
+        "receipt": "R-36-736"
+      },
+      "inputIncludingCache": 158232,
+      "cachedInput": 138368,
+      "uncachedInput": 19864,
+      "output": 319,
+      "timeBreakdown": {
+        "firstCallSeconds": 16.113,
+        "completedToolSeconds": 14.858,
+        "lastReturnToExitSeconds": 27.933,
+        "outsideCompletedToolSeconds": 55.272
+      }
     }
-  ]
+  ],
+  "nativeChecks": {
+    "systemFilePanels": [
+      {
+        "release": "a8d3d90",
+        "start": "parent",
+        "pathWithinFixture": "Evidence/visit brief.txt",
+        "callbackCount": 1,
+        "attempts": 2
+      },
+      {
+        "release": "a8d3d90",
+        "start": "sibling",
+        "pathWithinFixture": "Evidence/visit brief.txt",
+        "callbackCount": 1,
+        "attempts": 4
+      },
+      {
+        "release": "a8d3d90",
+        "start": "parent",
+        "pathWithinFixture": "Evidence/visit brief.txt",
+        "callbackCount": 1,
+        "attempts": 2
+      },
+      {
+        "release": "a8d3d90",
+        "start": "sibling",
+        "pathWithinFixture": "Evidence/visit brief.txt",
+        "callbackCount": 1,
+        "attempts": 4
+      },
+      {
+        "release": "cb9bd28",
+        "start": "parent",
+        "pathWithinFixture": "Evidence/visit brief.txt",
+        "callbackCount": 1,
+        "attempts": 2
+      },
+      {
+        "release": "cb9bd28",
+        "start": "sibling",
+        "pathWithinFixture": "Evidence/visit brief.txt",
+        "callbackCount": 1,
+        "attempts": 4
+      }
+    ],
+    "registeredCodexConnection": {
+      "server": "selvedge-cua-mcp",
+      "helpMatchedInstalledWindowAndPanelAPIs": true
+    },
+    "desktop": {
+      "initialRun": "pointer position differed at an endpoint; foreground app and fixture bounds agreed",
+      "repeat": [
+        "MCP protocol passed",
+        "concurrent window capture passed for two MCP processes",
+        "desktop display and window capture passed",
+        "desktop observed one continuous stroke with 34 drag events",
+        "desktop undo, text, AX, cancellation and scroll passed with foreground and cursor unchanged",
+        "desktop discovery, exact AX window, input error codes, and overview coordinates passed"
+      ]
+    },
+    "frameOnlyStart": {
+      "revealAvailable": [
+        "Dispatch updates",
+        "Planning archive",
+        "Planning"
+      ],
+      "observedAfterPermittedRaise": [
+        "Dispatch updates",
+        "Planning"
+      ]
+    }
+  }
 }
