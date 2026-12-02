@@ -179,8 +179,12 @@ def main():
         type=Path,
         help="Use isolated Chromium pages and the browser_fixture MCP example",
     )
+    parser.add_argument("--defer-until-raise", action="store_true",
+                        help="Start secondary native handoff or packet windows with only their frame exposed")
     parser.add_argument("--model")
     opts = parser.parse_args()
+    if opts.defer_until_raise and (opts.case not in ("handoff", "packet") or opts.headless_shell):
+        parser.error("--defer-until-raise applies to native handoff and packet trials")
     directory = opts.output.resolve()
     directory.mkdir(parents=True, exist_ok=False)
     state_path = directory / "application.json"
@@ -228,6 +232,8 @@ def main():
                     ["swiftc", Path(__file__).with_name("Everyday.swift"), "-o", fixture], check=True
                 )
             args = [fixture.resolve(), state_path, opts.case, str(opts.seed)]
+            if opts.defer_until_raise:
+                args.append("--defer-until-raise")
             if opts.headless_shell:
                 assets = Path(temp) / "pages"
                 assets.mkdir()
@@ -384,6 +390,8 @@ def main():
                 "correct": status == 0 and not external and passed,
                 "answer": answer,
             }
+            if opts.defer_until_raise:
+                result["secondaryWindows"] = "frame only until raised"
             elapsed_inside = 0.0
             last = 0.0
             for begin, end in sorted(intervals):

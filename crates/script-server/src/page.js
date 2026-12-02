@@ -222,17 +222,42 @@
             windowId,
         );
     }
-    async function readyView(windowId) {
+    async function readyView(windowId, { reveal = false, timeoutMs = 2000, intervalMs = 80 } = {}) {
         const first = await snapshot(windowId);
         if (first.content) return first;
         const checked = await poll({ windowId, timeoutMs: 300, intervalMs: 60 }, (v) => !!v.content);
-        return checked.ui;
+        const current = checked.ui;
+        if (!reveal || !current.complete || current.content || !current.raise) return current;
+        let error;
+        try {
+            await perform({ target: current.raise, action: "AXRaise" });
+        } catch (e) {
+            error = String(e);
+        }
+        const revealed = await poll(
+            { windowId, timeoutMs, intervalMs },
+            (v) => !!v.content || !!v.page.unavailable,
+        );
+        if (!revealed.ui.content && error) revealed.ui.page.revealError = error;
+        return revealed.ui;
     }
-    async function document(windowId) {
-        const observed = await readyView(windowId);
+    function documentOptions(options) {
+        if (
+            !options ||
+            typeof options !== "object" ||
+            Array.isArray(options) ||
+            Object.keys(options).some((k) => k !== "reveal") ||
+            (options.reveal !== undefined && typeof options.reveal !== "boolean")
+        )
+            throw Error("Use {reveal:true} to allow raising a window that only exposes its frame");
+        return options;
+    }
+    async function document(windowId, options) {
+        const observed = await readyView(windowId, options);
         if (observed.page.unavailable || observed.content) return observed.page;
         const page = observed.page;
         page.controlsUnavailable = true;
+        if (observed.complete && observed.raise && !options?.reveal) page.revealAvailable = true;
         try {
             const visual = await readWindowText({ windowId });
             page.text = visual.text.slice(0, 32000);
@@ -243,17 +268,19 @@
         }
         return page;
     }
-    async function page(scope) {
-        return document((await resolve(scope, false))[0]);
+    async function page(scope, options = {}) {
+        const settings = documentOptions(options);
+        return document((await resolve(scope, false))[0], settings);
     }
-    async function pages(scope) {
+    async function pages(scope, options = {}) {
+        const settings = documentOptions(options);
         const scopes = Array.isArray(scope) ? scope : [scope];
         if (!scopes.length || scopes.length > 16) throw Error("Use 1–16 window scopes");
         const ids = new Set();
         for (const selected of scopes) for (const id of await resolve(selected, true)) ids.add(id);
         if (ids.size > 16) throw Error("Select at most 16 windows");
         const out = [];
-        for (const id of ids) out.push(await document(id));
+        for (const id of ids) out.push(await document(id, settings));
         return out;
     }
     function steps(actions) {
@@ -444,7 +471,8 @@
         return { ...result, ...diagnostics() };
     }
     async function act(scope, actions, options = {}) {
-        const list = steps(actions);
+        const readOnly = Array.isArray(actions) && actions.length === 0 && options.reveal === true;
+        const list = readOnly ? [] : steps(actions);
         if (Object.keys(options).some((k) => !["timeoutMs", "intervalMs", "reveal"].includes(k)))
             throw Error("Unknown ui.act option");
         const timeoutMs = bounded(options.timeoutMs ?? 1800, 30000, "timeoutMs");
@@ -453,18 +481,15 @@
         if (options.reveal !== undefined && typeof options.reveal !== "boolean")
             throw Error("reveal must be boolean");
         const [windowId] = await resolve(scope, false);
-        let current = await readyView(windowId),
+        const timing = { reveal: options.reveal, timeoutMs, intervalMs };
+        if (readOnly) {
+            const page = await document(windowId, timing);
+            return { status: page.unavailable ? "blocked" : "done", sent: 0, page };
+        }
+        let current = await readyView(windowId, timing),
             sent = 0;
         const dispatchErrors = [];
         const diagnostics = () => (dispatchErrors.length ? { dispatchErrors } : {});
-        if (current.complete && !current.content && current.raise && options.reveal === true) {
-            await perform({ target: current.raise, action: "AXRaise" });
-            const revealed = await poll(
-                { windowId, timeoutMs, intervalMs },
-                (v) => !!v.content || !!v.page.unavailable,
-            );
-            current = revealed.ui;
-        }
         if (!current.content && !current.page.unavailable) current.page.controlsUnavailable = true;
         for (let i = 0; i < list.length; i++) {
             const step = list[i],

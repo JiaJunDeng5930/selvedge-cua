@@ -332,6 +332,34 @@ function pages(read, perform, readElement = () => assert.fail("unexpected subtre
     });
     assert.deepEqual(log, ["AXPress", "AXCancel"]);
 }
+{
+    const raised = [];
+    const api = pages(
+        async ({ windowId }) => {
+            const readable = windowId === 7 || raised.includes(windowId);
+            const tree = window(readable ? [node("AXStaticText", { value: "Notice " + windowId })] : []);
+            Object.assign(tree.window, { target: windowId, actions: ["AXRaise"] });
+            return tree;
+        },
+        async ({ target, action }) => {
+            assert.equal(action, "AXRaise");
+            raised.push(target);
+            throw Error("AX error after raising");
+        },
+    );
+    const background = await api.page(8);
+    assert.equal(background.revealAvailable, true);
+    assert.deepEqual(raised, []);
+    await assert.rejects(api.page(8, { reveal: "yes" }));
+    assert.deepEqual(
+        (await api.pages([7, 8], { reveal: true })).map((p) => p.text),
+        ["Notice 7", "Notice 8"],
+    );
+    const observed = await api.act(9, [], { reveal: true });
+    assert.equal(observed.sent, 0);
+    assert.equal(observed.page.text, "Notice 9");
+    assert.deepEqual(raised, [8, 9]);
+}
 // WebKit exposes native menus as siblings of the web document. Only a menu
 // newly opened over this field and showing its current selection may be used.
 for (const scenario of ["anchored", "preexisting", "displaced", "two", "wrong selected"]) {

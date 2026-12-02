@@ -7,8 +7,20 @@ let arguments = CommandLine.arguments
 let stateFile = URL(fileURLWithPath: arguments[1])
 let kind = arguments[2]
 let seed = Int(arguments[3])!
-let export = arguments.dropFirst(4).first.map { URL(fileURLWithPath: $0) }
+let deferUntilRaise = arguments.dropFirst(4).first == "--defer-until-raise"
+let export = deferUntilRaise ? nil : arguments.dropFirst(4).first.map { URL(fileURLWithPath: $0) }
 if export == nil { NSApplication.shared.setActivationPolicy(.accessory) }
+
+// Controlled reproduction of background windows exposing only their frame.
+final class DeferredWindow: NSWindow {
+  var showDocument: (() -> Void)?
+  override func accessibilityPerformRaise() -> Bool {
+    let raised = super.accessibilityPerformRaise()
+    showDocument?()
+    showDocument = nil
+    return raised
+  }
+}
 
 final class Everyday: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
   var windows: [NSWindow] = []
@@ -47,7 +59,9 @@ final class Everyday: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         to: export.appendingPathComponent(title + ".html"), atomically: true, encoding: .utf8)
       return
     }
-    let window = NSWindow(
+    let deferred = deferUntilRaise && !windows.isEmpty
+    let windowClass: NSWindow.Type = deferred ? DeferredWindow.self : NSWindow.self
+    let window = windowClass.init(
       contentRect: NSRect(x: x, y: 80, width: 740, height: 590),
       styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.title = title
@@ -56,6 +70,10 @@ final class Everyday: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     let view = WKWebView(frame: window.contentView!.bounds, configuration: config)
     view.autoresizingMask = [.width, .height]
     window.contentView!.addSubview(view)
+    if let window = window as? DeferredWindow {
+      view.isHidden = true
+      window.showDocument = { [weak view] in view?.isHidden = false }
+    }
     windows.append(window)
     views.append(view)
     window.orderBack(nil)
