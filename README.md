@@ -214,6 +214,10 @@ session.
 
 ## Source and validation
 
+The [shared-desktop benchmark](benchmarks/README.md) prepares tasks for ordinary
+local Codex chats and reports independently graded success, foreground
+interference and token use.
+
 [`Requirement.v`](crates/rules/formal/Requirement.v) derives the desktop
 contracts from engineering needs. The executable rules, including
 [`ObservationRules.v`](crates/rules/formal/ObservationRules.v) and
