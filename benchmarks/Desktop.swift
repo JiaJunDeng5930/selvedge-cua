@@ -324,6 +324,11 @@ final class Surface: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        // A click or drag must count even when the challenge window is inactive.
+        fixture.status == "running" && (spec.path != nil || spec.mode == "interception")
+    }
+
     override func updateTrackingAreas() {
         for area in trackingAreas { removeTrackingArea(area) }
         addTrackingArea(NSTrackingArea(rect: .zero,
