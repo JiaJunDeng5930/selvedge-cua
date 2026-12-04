@@ -63,17 +63,16 @@ class DesktopRolloutTests(unittest.TestCase):
             ])
             watcher = SessionWatcher(root, MARKER, 0)
             self.assertEqual(watcher.find(), main)
-            self.assertIsNone(read_trial(guardian, MARKER, "selvedge_cua_mcp"))
-            trial = read_trial(main, MARKER, "selvedge_cua_mcp")
+            self.assertIsNone(read_trial(guardian, MARKER))
+            trial = read_trial(main, MARKER)
             self.assertEqual(trial["session"], "desktop")
             self.assertEqual(trial["context"]["effort"], "medium")
             self.assertEqual(trial["previous_turns"], 0)
-            self.assertEqual(trial["first_action"], 1796364725.123)
-            self.assertEqual(trial["outside_tools"], [])
+            self.assertIn({"tool": "selvedge-cua-mcp.run", "at": 1796364725.123}, trial["tools"])
             self.assertEqual(trial["usage"]["total_tokens"], 255)
             self.assertTrue(trial["usage"]["complete"])
 
-    def test_wrapper_with_a_shell_execution_is_outside_the_trial(self):
+    def test_shell_execution_remains_a_diagnostic_in_an_interrupted_trial(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "rollout.jsonl"
             write_records(path, [
@@ -86,9 +85,8 @@ class DesktopRolloutTests(unittest.TestCase):
                        item={"type": "CommandExecution"}),
                 record("event_msg", 5, type="turn_aborted", turn_id="manual"),
             ])
-            trial = read_trial(path, MARKER, "selvedge_cua_mcp")
-            self.assertIn("exec_command", trial["outside_tools"])
-            self.assertIn("CommandExecution", trial["outside_tools"])
+            trial = read_trial(path, MARKER)
+            self.assertEqual([call["tool"] for call in trial["tools"]], ["CommandExecution"])
             self.assertEqual(trial["status"], "interrupted")
 
 

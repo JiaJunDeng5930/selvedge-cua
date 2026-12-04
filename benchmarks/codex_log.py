@@ -3,11 +3,9 @@
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import json
-import re
 
 
 COUNTS = ("input_tokens", "cached_input_tokens", "output_tokens")
-WRAPPED_CALL = re.compile(r"""\btools\s*(?:\.\s*(\w+)|\[\s*['"](\w+)['"]\s*\])\s*\(""")
 OTHER_EXECUTED_ITEMS = {
     "CommandExecution", "FileChange", "WebSearch", "DynamicToolCall",
     "CollabAgentToolCall", "ImageGeneration",
@@ -78,23 +76,6 @@ def tool_name(payload):
     return f"{namespace.rstrip('.')}.{name}" if namespace else name
 
 
-def host_bookkeeping(name):
-    return name.casefold() in ("tool_search", "tool_search.tool_search", "wait", "functions.wait")
-
-
-def allowed_tool(name, server):
-    normalized = name.casefold().replace("-", "_")
-    server = server.casefold().replace("-", "_")
-    if host_bookkeeping(normalized):
-        return True
-    parts = normalized.replace("__", ".").split(".")
-    server_parts = server.replace("__", ".").split(".")
-    return (parts[-1] == "run"
-            and any(parts[index:index + len(server_parts)] == server_parts
-                    for index in range(len(parts) - len(server_parts)))
-            ) or (parts[-1] == "run" and len(parts) > 1 and parts[-2] == server)
-
-
 @dataclass
 class Turn:
     id: str | None = None
@@ -130,7 +111,7 @@ class Turn:
         }
 
 
-def read_trial(path, marker, server):
+def read_trial(path, marker):
     current = Turn()
     selected = None
     previous = None
@@ -172,16 +153,9 @@ def read_trial(path, marker, server):
                 if data.get("response_id") and (counts := usage_fields(data.get("usage"))):
                     current.responses[data["response_id"]] = counts
             if outer == "response_item" and kind in ("function_call", "custom_tool_call"):
-                if selected is current:
-                    if kind == "custom_tool_call" and data.get("name") == "exec":
-                        # Codex Desktop emits actual executions as item events. Also retain
-                        # explicit disallowed calls if the wrapper ends before an item is logged.
-                        for dot, bracket in WRAPPED_CALL.findall(data.get("input", "")):
-                            name = dot or bracket
-                            if not allowed_tool(name, server):
-                                current.calls.append({"tool": name, "at": at})
-                    else:
-                        current.calls.append({"tool": tool_name(data), "at": at})
+                wrapper = kind == "custom_tool_call" and data.get("name") == "exec"
+                if selected is current and not wrapper:
+                    current.calls.append({"tool": tool_name(data), "at": at})
             if (outer == "event_msg" and kind == "item_completed" and selected is current
                     and (not current.id or data.get("turn_id") == current.id)):
                 item = data.get("item") or {}
@@ -210,11 +184,7 @@ def read_trial(path, marker, server):
         "prompt_at": selected.prompt_at, "ended_at": selected.ended_at, "status": selected.status,
         "context": selected.context | {"codex_version": host_version},
         "answer": selected.answer, "usage": selected.tokens(),
-        "first_action": min((c["at"] for c in selected.calls if c["at"] is not None
-                             and allowed_tool(c["tool"], server)
-                             and not host_bookkeeping(c["tool"])), default=None),
         "tools": selected.calls,
-        "outside_tools": [c["tool"] for c in selected.calls if not allowed_tool(c["tool"], server)],
     }
 
 

@@ -214,9 +214,9 @@ session.
 
 ## Source and validation
 
-The [shared-desktop benchmark](benchmarks/README.md) prepares tasks for ordinary
-local Codex chats and reports independently graded success, foreground
-interference and token use.
+The [controlled CUA benchmark](benchmarks/README.md) measures six dimensions
+with seeded desktop tasks, independent outcome evidence, and a separate
+record of Codex token usage.
 
 [`Requirement.v`](crates/rules/formal/Requirement.v) derives the desktop
 contracts from engineering needs. The executable rules, including

@@ -1,217 +1,190 @@
-"""Aggregate the same task instances across configurations and plot the tested points."""
+"""Freeze reference times and aggregate independent Part I task cells."""
 
 from collections import defaultdict
+import hashlib
 from html import escape
-from itertools import combinations
+from itertools import product
 import json
-from random import Random
-from statistics import mean, quantiles
+from statistics import mean, median
+
+from scoring import normalized, reference_key
+from tasks import CATALOG, DIMENSIONS, INDEX, LEVELS
 
 
-def key(row):
-    return row["task"], row["seed"], row["repeat"]
+def point(row):
+    return row["task"], row["level"], row["seed"], row["repeat"]
 
 
-def fingerprint(row):
-    host = row.get("context") or {}
-    desktop = row.get("desktop") or {}
-    return (row["macos"], row["architecture"], host.get("model"), host.get("effort"),
-            host.get("codex_version"), desktop.get("width"), desktop.get("height"),
-            desktop.get("scale"), desktop.get("locale"))
+def environment(row):
+    context = row.get("codex", {}).get("context") or {}
+    return (row["macos"], row["architecture"], tuple(row["display"]),
+            context.get("model"), context.get("effort"), context.get("codex_version"))
 
 
-def families_mean(tasks, field):
-    grouped = defaultdict(list)
-    for task in tasks:
-        grouped[task["family"]].append(task[field])
-    return mean(mean(values) for values in grouped.values())
-
-
-def task_rows(runs, index):
-    grouped = defaultdict(list)
-    for row in runs:
-        grouped[row["task"]].append(row)
-    summaries = []
-    for identifier, trials in sorted(grouped.items()):
-        observations = [row["usage"] for row in trials if row["usage"]]
-        known = len(observations) == len(trials) and all(u["complete"] for u in observations)
-        summaries.append({
-            "task": identifier, "family": index[identifier][0],
-            "trials": len(trials), "successes": sum(row["success"] for row in trials),
-            "success_rate": mean(row["success"] for row in trials),
-            "disturbance_rate": mean(bool(row["foreground_violations"]) for row in trials),
-            "mean_seconds": mean(row["seconds"] for row in trials)
-            if all(row["seconds"] is not None for row in trials) else None,
-            "mean_tokens": mean(u["total_tokens"] for u in observations) if known else None,
-            "usage_observed": len(observations),
-            "usage_complete": sum(u["complete"] for u in observations),
-            "observed_tokens_lower_bound": sum(u["total_tokens"] for u in observations),
-            "mean_usage": {field: mean(u[field] for u in observations) for field in
-                           ("input_tokens", "cached_input_tokens", "uncached_input_tokens", "output_tokens")}
-            if known else None,
-        })
-    return summaries
-
-
-def summarize(rows, selected, version, index, plan=None):
-    wanted = set(selected)
-    by_configuration = defaultdict(list)
+def calibrate(rows, configuration, version):
+    candidates = {}
+    conditions = set()
     for row in rows:
-        if row["task"] in wanted:
-            by_configuration[row["configuration"]].append(row)
-    if plan:
-        for label in plan["configurations"]:
-            by_configuration[label]
-        expected = {(task, seed, repeat) for task in wanted for seed in plan["seeds"]
-                    for repeat in range(1, plan["repeats"] + 1)}
-    else:
-        expected = {key(row) for runs in by_configuration.values() for row in runs}
-    no_instances = wanted - {k[0] for k in expected}
-    configs = []
-    for label, runs in sorted(by_configuration.items()):
-        grouped = defaultdict(list)
-        invalid = []
-        for row in runs:
-            if key(row) not in expected:
+        if (row["version"] != version or row["configuration"] != configuration
+                or row["measurement"]["status"] != "correct"):
+            continue
+        key = point(row)
+        if key in candidates:
+            raise ValueError(f"Duplicate correct reference run for {key}")
+        candidates[key] = row["measurement"]["duration_ms"]
+        conditions.add(environment(row))
+    if len(conditions) > 1:
+        raise ValueError("Reference runs use inconsistent measurement conditions")
+    by_cell = defaultdict(list)
+    for (task, level, seed, repeat), elapsed in candidates.items():
+        by_cell[reference_key(task, level)].append((seed, repeat, elapsed))
+    times = {}
+    insufficient = {}
+    for name, measured in sorted(by_cell.items()):
+        if len(measured) < 3:
+            insufficient[name] = len(measured)
+            continue
+        times[name] = {"duration_ms": median(row[2] for row in measured), "runs": measured}
+    if not times:
+        raise ValueError("Calibrate after at least three correct independent runs in a completion cell")
+    return {"version": version, "configuration": configuration, "environment": list(conditions),
+            "times": times, "insufficient": insufficient}
+
+
+def complete_mean(values):
+    return mean(values) if values and all(value is not None for value in values) else None
+
+
+def summarize(rows, plan, reference=None):
+    if reference and reference["version"] != plan["version"]:
+        raise ValueError("The timing reference belongs to another suite version")
+    expected = set(product(plan["tasks"], plan["levels"], plan["seeds"], range(1, plan["repeats"] + 1)))
+    times = reference["times"] if reference else {}
+    configurations = []
+    selected = set(plan["tasks"])
+    full_plan = selected == INDEX.keys() and set(plan["levels"]) == set(LEVELS)
+    for configuration in plan["configurations"]:
+        valid = defaultdict(list)
+        unavailable = []
+        for row in rows:
+            if row["configuration"] != configuration or row["version"] != plan["version"] or point(row) not in expected:
                 continue
-            if row["success"] is None or row["version"] != version:
-                invalid.append((key(row), row["reason"] or "Incompatible benchmark version"))
+            evidence = row["measurement"]
+            if evidence["status"] == "unmeasured":
+                unavailable.append({"case": point(row), "reason": evidence["reason"]})
                 continue
-            grouped[key(row)].append(row)
-        duplicate = {k for k, variants in grouped.items() if len(variants) > 1}
-        missing = expected - grouped.keys()
-        valid_rows = [variants[0] for k, variants in grouped.items() if k not in duplicate]
-        tasks = task_rows(valid_rows, index)
-        environments = {fingerprint(row) for row in valid_rows}
-        model_known = all(all(parts[2:]) for parts in environments)
-        hashes = {row["binary_sha256"] for row in valid_rows}
-        binary_observed = all(row["binary_sha256"] and row["observed_binary_pids"] for row in valid_rows)
-        with_usage = all(row["usage"] and row["usage"]["complete"] for row in valid_rows)
-        suite_complete = bool(tasks) and not (no_instances or missing or duplicate)
-        configs.append({
-            "configuration": label, "tasks": tasks, "valid_trials": len(valid_rows),
-            "environment": [list(parts) for parts in sorted(environments, key=str)],
-            "binary_sha256": sorted(hashes, key=str), "binary_observed": binary_observed,
-            "suite_complete": suite_complete, "invalid_attempts": invalid,
-            "missing_instances": sorted(missing), "duplicate_instances": sorted(duplicate),
-            "success_rate": families_mean(tasks, "success_rate") if suite_complete else None,
-            "disturbance_rate": families_mean(tasks, "disturbance_rate") if suite_complete else None,
-            "mean_tokens": families_mean(tasks, "mean_tokens") if suite_complete and with_usage else None,
-            "mean_usage": {field: families_mean(
-                [task | {field: task["mean_usage"][field]} for task in tasks], field)
-                           for field in ("input_tokens", "cached_input_tokens",
-                                         "uncached_input_tokens", "output_tokens")}
-            if suite_complete and with_usage else None,
-            "eligible": suite_complete and with_usage and len(environments) == 1 and model_known
-                        and binary_observed and len(hashes) == 1,
-            "foreground_profiles": {str(k): (variants[0]["foreground_profile"],
-                                            variants[0]["task_seconds"],
-                                            variants[0]["native_app"],
-                                            variants[0]["voice"] if variants[0]["family"] == "audio" else None)
-                                    for k, variants in sorted(grouped.items()) if k not in duplicate},
+            valid[point(row)].append(row)
+        duplicates = sorted(key for key, matching in valid.items() if len(matching) > 1)
+        missing = sorted(expected - valid.keys())
+        selected_rows = {key: matched[0] for key, matched in valid.items() if len(matched) == 1}
+        conditions = {environment(row) for row in selected_rows.values()}
+        versions = {row["binary_sha256"] for row in selected_rows.values()}
+        cells = []
+        for task in plan["tasks"]:
+            for level in plan["levels"]:
+                wanted = [(task, level, seed, repeat) for seed in plan["seeds"]
+                          for repeat in range(1, plan["repeats"] + 1)]
+                recorded = [selected_rows[key] for key in wanted if key in selected_rows]
+                reference_time = times.get(reference_key(task, level), {}).get("duration_ms")
+                results = [[row["seed"], row["repeat"], row["measurement"]] for row in recorded]
+                normalized_values = [normalized(row[2], reference_time) for row in results]
+                usages = [row["usage"] for row in recorded]
+                scored = len(recorded) == len(wanted)
+                calibrated = INDEX[task][0] in {"realtime", "asynchronous"} or reference_time is not None
+                cells.append({
+                    "task": task, "level": level, "measured": len(recorded), "expected": len(wanted),
+                    "score": complete_mean(normalized_values) if scored and calibrated else None,
+                    "reference_ms": reference_time, "runs": results,
+                    "mean_tokens": mean(usage["total_tokens"] for usage in usages)
+                    if scored and all(usage and usage["complete"] for usage in usages) else None,
+                })
+        questions = {}
+        for task in plan["tasks"]:
+            subset = [entry for entry in cells if entry["task"] == task]
+            questions[task] = {field: complete_mean([item[field] for item in subset])
+                               for field in ("score", "mean_tokens")}
+        dimensions = {}
+        for dimension, catalog in CATALOG.items():
+            subset = [questions[task] for task in catalog if task in questions]
+            dimensions[dimension] = {field: complete_mean([item[field] for item in subset])
+                                     for field in ("score", "mean_tokens")} | {"questions": len(subset)}
+        dimensions_present = [result for result in dimensions.values() if result["questions"]]
+        comparable = len(conditions) == 1 and len(versions) == 1
+        aggregate = {field: complete_mean([item[field] for item in dimensions_present])
+                     if comparable else None for field in ("score", "mean_tokens")}
+        configurations.append({
+            "name": configuration, "cells": cells, "dimensions": dimensions, "missing": missing,
+            "duplicates": duplicates, "unmeasured_attempts": unavailable,
+            "environment": sorted(conditions, key=str), "binary_sha256": sorted(versions, key=str),
+            "plan_score": aggregate["score"], "part_i_score": aggregate["score"] if full_plan else None,
+            "mean_tokens": aggregate["mean_tokens"],
         })
-    observed_points = [entry for entry in configs if entry["eligible"]]
-    matching_conditions = bool(observed_points) and all(
-        (entry["environment"], entry["foreground_profiles"]) ==
-        (observed_points[0]["environment"], observed_points[0]["foreground_profiles"])
-        for entry in observed_points
+    common_environment = (
+        len(configurations) >= 2
+        and all(entry["part_i_score"] is not None for entry in configurations)
+        and all(entry["environment"] == configurations[0]["environment"] for entry in configurations)
     )
-    frontier = []
-    if matching_conditions:
-        for entry in observed_points:
-            if not any(dominates(other, entry) for other in observed_points):
-                frontier.append(entry["configuration"])
-    pairs = [paired_interval(a, b) for a, b in combinations(observed_points, 2)] if matching_conditions else []
-    return {
-        "benchmark_version": version, "task_ids": sorted(wanted),
-        "instances_per_configuration": len(expected),
-        "tasks_without_instances": sorted(no_instances),
-        "configurations": configs, "matching_conditions": matching_conditions,
-        "point_estimate_frontier": frontier, "paired_differences": pairs,
-    }
+    paired = [entry for entry in configurations
+              if entry["plan_score"] is not None and entry["mean_tokens"] is not None]
+    frontier = None
+    if len(paired) >= 2 and all(entry["environment"] == paired[0]["environment"] for entry in paired):
+        frontier = []
+        for entry in paired:
+            score, tokens = entry["plan_score"], entry["mean_tokens"]
+            dominated = any(other["plan_score"] >= score and other["mean_tokens"] <= tokens
+                            and (other["plan_score"] > score or other["mean_tokens"] < tokens)
+                            for other in paired)
+            if not dominated:
+                frontier.append(entry["name"])
+    fingerprint = hashlib.sha256(json.dumps(reference, sort_keys=True).encode()).hexdigest() if reference else None
+    return {"plan": plan, "reference_sha256": fingerprint, "official_matrix": full_plan,
+            "common_environment": common_environment, "pareto_frontier": frontier,
+            "configurations": configurations}
 
 
-def dominates(a, b):
-    return (a["success_rate"] >= b["success_rate"] and a["mean_tokens"] <= b["mean_tokens"]
-            and (a["success_rate"] > b["success_rate"] or a["mean_tokens"] < b["mean_tokens"]))
+def display(value):
+    return "—" if value is None else f"{value:,.2f}"
 
 
-def paired_interval(a, b):
-    by_family = defaultdict(list)
-    right = {row["task"]: row for row in b["tasks"]}
-    for left in a["tasks"]:
-        other = right[left["task"]]
-        by_family[left["family"]].append((other["success_rate"] - left["success_rate"],
-                                         other["mean_tokens"] - left["mean_tokens"]))
-    result = {"a": a["configuration"], "b": b["configuration"],
-              "success_percentage_points_b_minus_a": 100 * (b["success_rate"] - a["success_rate"]),
-              "tokens_b_minus_a": b["mean_tokens"] - a["mean_tokens"]}
-    # Resample task prototypes, paired across configurations, within each family.
-    if min(map(len, by_family.values())) < 3:
-        return result | {"bootstrap_95": None}
-    random = Random(37)
-    deltas = []
-    for _ in range(3000):
-        sampled = [random.choices(group, k=len(group)) for group in by_family.values()]
-        deltas.append((100 * mean(mean(x for x, _ in group) for group in sampled),
-                       mean(mean(y for _, y in group) for group in sampled)))
-    intervals = []
-    for series in zip(*deltas):
-        bounds = quantiles(series, n=40, method="inclusive")
-        intervals.append([bounds[0], bounds[-1]])
-    return result | {"bootstrap_95": {"success_percentage_points": intervals[0], "tokens": intervals[1]}}
-
-
-def render_html(summary):
-    data = json.dumps(summary, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
-    frontier = set(summary["point_estimate_frontier"])
-    rows = []
-    for row in summary["configurations"]:
-        score = f'{100 * row["success_rate"]:.1f}%' if row["success_rate"] is not None else "—"
-        tokens = f'{row["mean_tokens"]:,.0f}' if row["mean_tokens"] is not None else "—"
-        label = escape(row["configuration"])
-        state = ("Frontier" if row["configuration"] in frontier else
-                 "Measured" if row["eligible"] else "Incomplete or unverified")
-        rows.append(f"<tr><th>{label}</th><td>{score}</td><td>{tokens}</td>"
-                    f'<td>{row["valid_trials"]}</td><td>{state}</td></tr>')
-    table = "".join(rows)
-    return f"""<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Selvedge shared-desktop benchmark</title>
+def render_html(report):
+    columns = "".join(f"<th>{escape(label)}</th>" for label in DIMENSIONS.values())
+    rows = ""
+    cells = ""
+    for entry in report["configurations"]:
+        name = escape(entry["name"])
+        values = "".join(f'<td>{display(item["score"])}</td>' for item in entry["dimensions"].values())
+        rows += (f'<tr><th>{name}</th>{values}<td>{display(entry["plan_score"])}</td>'
+                 f'<td>{display(entry["mean_tokens"])}</td></tr>')
+        for cell in entry["cells"]:
+            cells += (
+                f'<tr><td>{name}</td><th>{escape(cell["task"])}</th><td>{escape(cell["level"])}</td>'
+                f'<td>{cell["measured"]}/{cell["expected"]}</td><td>{display(cell["score"])}</td>'
+                f'<td>{display(cell["mean_tokens"])}</td></tr>'
+            )
+    reference = escape(report["reference_sha256"] or "No frozen timing reference")
+    score_label = "Part I score" if report["official_matrix"] else "Planned subset score"
+    frontier = escape(", ".join(report["pareto_frontier"] or []))
+    frontier_summary = (
+        f"<p>Pareto frontier among comparable configurations with complete scores and token data: {frontier}.</p>"
+        if frontier else ""
+    )
+    return f"""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>CUA benchmark · Part I</title>
 <style>
-body{{font:16px system-ui;max-width:980px;margin:2rem auto;padding:0 1rem;background:#fbfaf7;color:#1e2b33}}
-table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #c7c9c7;padding:.6rem;text-align:left}}
-canvas{{display:block;width:100%;height:auto;background:white;border:1px solid #cbcfcc;margin:1rem 0}}
-p{{max-width:72ch}} code{{font-size:.9rem}}
+body{{font:16px system-ui;background:#f5f7f4;color:#15312e;padding:1rem;margin:auto;max-width:1100px}}
+table{{border-collapse:collapse;width:100%;background:#fff;margin-bottom:1.5rem}}
+th,td{{border-bottom:1px solid #d2ded8;text-align:left;padding:.55rem;vertical-align:top}}
+thead{{background:#e4eee8}} .table{{overflow-x:auto}} code{{overflow-wrap:anywhere}}
 </style>
-<h1>Selvedge shared-desktop benchmark</h1>
-<table><thead><tr><th scope="col">Configuration</th><th scope="col">Success</th>
-<th scope="col">Tokens per task</th><th scope="col">Valid trials</th><th scope="col">Status</th></tr></thead>
-<tbody>{table}</tbody></table>
-<canvas id="plot" width="940" height="425" aria-label="Success rate versus mean tokens per task"></canvas>
-<p id="notice"></p>
-<script>
-const report={data};
-const plot=document.getElementById("plot"), ctx=plot.getContext("2d");
-const points=report.matching_conditions ? report.configurations.filter(c=>c.eligible) : [];
-const notice=document.getElementById("notice");
-notice.textContent=points.length ? "Colored points are on the observed Pareto frontier." :
-    "No fully observed configurations on a common paired suite are ready to plot.";
-const x0=76,y0=350,w=814,h=302;
-const max=Math.max(1,...points.map(c=>c.mean_tokens))*1.15;
-ctx.font="14px system-ui";ctx.fillStyle="#283c42";ctx.strokeStyle="#c7d2d1";
-for(let i=0;i<=5;i++){{
-    const y=y0-i*h/5,x=x0+i*w/5;
-    ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0+w,y);ctx.stroke();
-    ctx.fillText((i*20)+"%",24,y+4);
-    ctx.fillText(Math.round(i*max/5).toLocaleString(),x-10,y0+23);
-}}
-ctx.fillText("Task success",24,24); ctx.fillText("Mean tokens per assigned task",x0+250,y0+55);
-for(const item of points){{
-    const x=x0+item.mean_tokens/max*w,y=y0-item.success_rate*h;
-    ctx.fillStyle=report.point_estimate_frontier.includes(item.configuration) ? "#08735a" : "#677b90";
-    ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();
-    ctx.fillText(item.configuration,x+9,y+4);
-}}
-</script></html>
+<h1>CUA benchmark · Part I</h1>
+<p>Timing reference <code>{reference}</code></p>
+<div class="table"><table><thead><tr><th>Configuration</th>{columns}<th>{score_label}</th>
+<th>Mean tokens</th></tr></thead>
+<tbody>{rows}</tbody></table></div>
+{frontier_summary}
+<h2>Difficulty cells</h2>
+<div class="table"><table><thead><tr><th>Configuration</th><th>Question</th><th>Level</th>
+<th>Measured</th><th>Score</th><th>Mean tokens</th></tr></thead><tbody>{cells}</tbody></table></div>
+</html>
 """
