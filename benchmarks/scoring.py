@@ -207,8 +207,18 @@ def async_score(truth, state):
         return unavailable("The asynchronous observation window has not finished")
     events = [item for item in state["events"] if 0 <= item["ms"] <= duration]
     schedule = {(item["id"], item["revision"]): item for item in truth["schedule"]}
+    work_schedule = {item["id"]: item for item in truth["work_schedule"]}
     issued = {}
+    work_issued = {}
     for event in events:
+        if event["kind"] == "work-stimulus":
+            value = event["value"]
+            ref = value["id"]
+            scheduled = work_schedule.get(ref)
+            if (ref in work_issued or not scheduled or scheduled["channel"] != event["channel"]
+                    or scheduled["value"] != value["value"] or event["ms"] < scheduled["at_ms"]):
+                return unavailable("The fixture delivered an unexpected primary record")
+            work_issued[ref] = event["ms"]
         if event["kind"] != "stimulus":
             continue
         action = event["value"]
@@ -220,15 +230,25 @@ def async_score(truth, state):
         issued[key] = event["ms"]
     if issued.keys() != schedule.keys():
         return unavailable("The fixture did not deliver every scheduled stimulus")
-    if any(issued[(ref, expected["revision"])] + truth["deadline_ms"] > duration
+    if work_issued.keys() != work_schedule.keys():
+        return unavailable("The fixture did not deliver every scheduled primary record")
+    if any(issued[(ref, expected["revision"])] + expected["deadline_ms"] > duration
            for ref, expected in truth["expected"].items()):
         return unavailable("A stimulus arrived too late for a full response interval")
+
+    wave_start = {}
+    for ref, item in work_schedule.items():
+        wave = item["wave"]
+        wave_start[wave] = min(work_issued[ref], wave_start.get(wave, duration))
     acknowledgements = set()
     primary = {}
     for event in events:
         value = event["value"]
-        if event["kind"] == "work" and event["channel"] == "main" and value["id"] in truth["work"]:
-            primary[value["id"]] = value["value"]
+        if event["kind"] == "work" and event["channel"] == "main" and value["id"] in work_schedule:
+            ref = value["id"]
+            wave = work_schedule[ref]["wave"]
+            if work_issued[ref] <= event["ms"] < wave_start.get(wave + 1, duration):
+                primary[ref] = value["value"]
         if event["kind"] != "ack":
             continue
         ref = value["id"]
@@ -236,14 +256,17 @@ def async_score(truth, state):
         if (expected and value["revision"] == expected["revision"]
                 and value["action"] == expected["action"] and event["channel"] == expected["channel"]):
             start = issued[(ref, value["revision"])]
-            if start <= event["ms"] <= start + truth["deadline_ms"]:
+            if start <= event["ms"] <= start + expected["deadline_ms"]:
                 acknowledgements.add(ref)
-    work = sum(truth["work"][ref] == value for ref, value in primary.items())
-    gate = work >= truth["minimum_work"]
-    return sustained_quality(len(acknowledgements) / len(truth["expected"]) if gate else 0,
-                           {"main_work_minimum": gate}, acknowledged=len(acknowledgements),
-                           stimuli=len(truth["expected"]), primary_correct=work,
-                           primary_required=truth["minimum_work"])
+    correct = [ref for ref, value in primary.items() if work_schedule[ref]["value"] == value]
+    covered = {work_schedule[ref]["wave"] for ref in correct}
+    checks = {"main_work_minimum": len(correct) >= truth["minimum_work"],
+              "all_work_waves": covered == wave_start.keys()}
+    score = len(acknowledgements) / len(truth["expected"])
+    return sustained_quality(score if all(checks.values()) else 0, checks,
+                             acknowledged=len(acknowledgements), stimuli=len(truth["expected"]),
+                             primary_correct=len(correct), primary_required=truth["minimum_work"],
+                             primary_waves=sorted(covered))
 
 
 def measure(truth, state, answer=None, answer_ms=None):

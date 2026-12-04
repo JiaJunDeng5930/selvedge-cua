@@ -28,13 +28,13 @@ WEB = """
 const send = (kind,value) => webkit.messageHandlers.bench.postMessage({kind,value});
 const showStatus = text => document.getElementById('status').textContent = text;
 const formValues = form => Object.fromEntries(new FormData(form));
-document.querySelectorAll('form[data-event]').forEach(form=>{
-  form.addEventListener('submit', e=>{
-    e.preventDefault();
-    const values=formValues(form);
-    send(form.dataset.event,values);
-    showStatus(form.dataset.event==='work' ? 'Recorded '+values.id : 'Recorded');
-  });
+document.addEventListener('submit', e=>{
+  const form=e.target;
+  if(!form.dataset.event) return;
+  e.preventDefault();
+  const values=formValues(form);
+  send(form.dataset.event,values);
+  showStatus(form.dataset.event==='work' ? 'Recorded '+values.id : 'Recorded');
 });
 """
 
@@ -253,10 +253,18 @@ def motion(rng, mode, title, prompt, **control):
 
 
 def pointer_track(rng, level):
+    changes = []
+    alternatives = ((), (0.8, 1.15, 1.4), (-1.2, -0.9, 1.15, 1.4))[level]
+    speed = 1.0
+    for i in range((0, 4, 8)[level]):
+        speed = rng.choice([value for value in alternatives if value != speed])
+        changes.append({"at_ms": 1600 + i * (2850 if level == 1 else 1550) + rng.randint(0, 650),
+                        "multiplier": speed})
     return motion(rng, "tracking", "Pointer tracking",
                   "Follow the center of the moving target with the window-local pointer for the "
-                  "15-second run. No button need be held.",
-                  frequency=(0.25, 0.40, 0.60)[level], radius=(44, 32, 22)[level])
+                  "15-second run. The readout shows its current canvas coordinates. "
+                  "No button need be held.",
+                  frequency=(0.25, 0.40, 0.60)[level], radius=(44, 32, 22)[level], motion_changes=changes)
 
 
 def keyboard_steer(rng, level):
@@ -283,34 +291,61 @@ def asynchronous(rng, level, mode):
         count = (4, 7, 10)[level]
         panels = (2, 3, 4)[level] if mode == "windows" else 1
     deadline = (4000, 3000, 2000)[level]
+    revision_deadline = (3500, 1400, 700)[level]
     duration = 25000
     minimum = (3, 5, 7)[level]
-    until = duration - deadline - 1950
     schedule = []
     visible = {}
+    work_schedule = []
     actions = ("Accept", "Defer", "Escalate")
-    for i in range(count):
-        ref = f"AL-{i+1:02}"
-        channel = f"alerts-{i % panels + 1}"
-        release = 1600 + round(i * (until - 1600) / max(1, count - 1)) + rng.randint(0, 250)
-        action = rng.choice(actions)
-        item = {"id": ref, "revision": "1", "action": action, "channel": channel, "at_ms": release}
-        schedule.append(item)
-        if mode == "revised" and i % 2 == 0:
-            item = item | {"revision": "2", "action": rng.choice([a for a in actions if a != action]),
-                           "at_ms": release + 850}
+    spacing = (1450, 740, 320)[level]
+    for wave, onset in enumerate((650, 7600, 14700), start=1):
+        start = onset + rng.randint(0, 1050)
+        records = minimum // 3 + (wave <= minimum % 3) + 1
+        for _ in range(records):
+            ref = f"WK-{len(work_schedule)+1:02}"
+            code = str(rng.randint(100, 999))
+            work_schedule.append({"id": ref, "value": code, "wave": wave, "channel": "main", "at_ms": start})
+        alerts = count // 3 + (wave <= count % 3)
+        for offset in range(alerts):
+            i = len(visible)
+            ref = f"AL-{i+1:02}"
+            channel = f"alerts-{i % panels + 1}"
+            release = start + 350 + offset * spacing + rng.randint(0, 180)
+            action = rng.choice(actions)
+            item = {"id": ref, "revision": "1", "action": action, "channel": channel,
+                    "at_ms": release, "deadline_ms": deadline}
             schedule.append(item)
-        visible[ref] = item
-    work = {f"WK-{i+1:02}": str(rng.randint(100, 999)) for i in range(minimum + 4)}
-    workbench = "".join(
-        f'<fieldset><legend>{key} · code {code}</legend>' +
-        form("work", f'<input name="id" value="{key}" type="hidden">'
-             + input_field("value", f"Code for {key}"), f"Save {key}") + "</fieldset>"
-        for key, code in work.items()
-    )
-    primary = window("main", "Dispatch work", "<h1>Dispatch work</h1>" + workbench)
+            if mode == "revised" and i % 2 == 0:
+                item = item | {"revision": "2", "action": rng.choice([a for a in actions if a != action]),
+                               "at_ms": release + rng.randint(550, 1150), "deadline_ms": revision_deadline}
+                schedule.append(item)
+            visible[ref] = item
+    work_template = ('<template id="work-item"><fieldset><legend></legend>'
+                     + form("work", '<input name="id" type="hidden"><label><span></span> '
+                            '<input name="value"></label>', "Save") + '</fieldset></template>')
+    work_js = """const queue=document.getElementById('queue');
+const template=document.getElementById('work-item');
+let wave=0;
+window.publishStimulus=data=>{
+  if(data.wave!==wave){
+    queue.replaceChildren();
+    wave=data.wave;
+    document.getElementById('wave').textContent='Wave '+wave+' of 3';
+  }
+  const row=template.content.cloneNode(true);
+  row.querySelector('legend').textContent=data.id+' · code '+data.value;
+  row.querySelector('input[name=id]').value=data.id;
+  row.querySelector('label span').textContent='Code for '+data.id;
+  row.querySelector('button').textContent='Save '+data.id;
+  queue.appendChild(row);
+  send('work-stimulus',{id:data.id,value:data.value});
+};"""
+    primary = window("main", "Dispatch work", '<h1>Dispatch work</h1>'
+                     '<p id="wave">Waiting for work</p><div id="queue"></div>'
+                     + work_template, work_js)
     alert_js = """const cards = document.getElementById('alerts');
-window.publishAlert = data=>{
+window.publishStimulus = data=>{
   const old=[...cards.children].find(x=>x.dataset.alert===data.id);
   if(old) old.remove();
   const row=document.createElement('article');
@@ -332,15 +367,17 @@ window.publishAlert = data=>{
 };"""
     alerts = [window(f"alerts-{i+1}", f"Alerts {i+1}", f"<h1>Alerts {i+1}</h1>"
                      '<div id="alerts"></div>', alert_js) for i in range(panels)]
-    revision_rule = (" Some requests are revised after they appear. Only acknowledgements to the "
-                     "final revision count." if mode == "revised" else "")
-    prompt = (f"For 25 seconds, process at least {minimum} distinct correct primary records "
-              f"in Dispatch work and respond to alerts in their owning windows within {deadline / 1000:g} seconds."
+    revision_rule = (f" If a request is revised, respond within {revision_deadline / 1000:g} seconds "
+                     "of the revision. Only the final revision counts." if mode == "revised" else "")
+    prompt = (f"For 25 seconds, submit at least {minimum} distinct correct primary records in Dispatch work, "
+              "including one from each of the three waves while that wave is open. "
+              f"Respond to alerts in their owning windows within {deadline / 1000:g} seconds."
               + revision_rule)
     return web(prompt, [primary, *alerts],
-               {"kind": "asynchronous", "expected": visible, "schedule": schedule, "work": work,
-                "deadline_ms": deadline, "minimum_work": minimum, "duration_ms": duration},
-               schedule=sorted(schedule, key=lambda item: item["at_ms"]), duration_ms=duration)
+               {"kind": "asynchronous", "expected": visible, "schedule": schedule,
+                "work_schedule": work_schedule,
+                "minimum_work": minimum, "duration_ms": duration},
+               schedule=sorted([*schedule, *work_schedule], key=lambda item: item["at_ms"]), duration_ms=duration)
 
 
 def dispatch_alerts(rng, level):

@@ -38,8 +38,15 @@ def async_evidence(truth):
         expected = truth["expected"][item["id"]]
         if expected["revision"] == item["revision"]:
             events.append(event("ack", identity, item["at_ms"] + 12, item["channel"]))
-    for ident, value in list(truth["work"].items())[:truth["minimum_work"]]:
-        events.append(event("work", {"id": ident, "value": value}, 1300, "main"))
+    used = set()
+    for item in truth["work_schedule"]:
+        value = {key: item[key] for key in ("id", "value")}
+        events.append(event("work-stimulus", value, item["at_ms"] + 1, "main"))
+        if item["wave"] not in used:
+            used.add(item["wave"])
+            events.append(event("work", value, item["at_ms"] + 12, "main"))
+        elif truth["minimum_work"] > 3:
+            events.append(event("work", value, item["at_ms"] + 18, "main"))
     return sorted(events, key=lambda item: item["ms"])
 
 
@@ -130,8 +137,8 @@ class GeneratorsAndVerifiers(unittest.TestCase):
         revised = data[:]
         revised.remove(replaced)
         revised.append(replaced | {"value": replaced["value"] | {"revision": "1"}})
-        deadline = truth["deadline_ms"]
         another = next(item for item in acknowledgements if item is not replaced)
+        deadline = truth["expected"][another["value"]["id"]]["deadline_ms"]
         revised.remove(another)
         revised.append(another | {"ms": another["ms"] + deadline})
         duplicate = next(item for item in acknowledgements if item not in (another, replaced))
@@ -142,6 +149,43 @@ class GeneratorsAndVerifiers(unittest.TestCase):
         stimulus = next(item for item in data if item["kind"] == "stimulus")
         data.remove(stimulus)
         self.assertEqual(measure(truth, state(data))["status"], "unmeasured")
+
+    def test_async_revisions_use_their_own_deadline(self):
+        truth = generate("revised-alerts", "hard", 36).truth
+        events = async_evidence(truth)
+        revision = next(e for e in events if e["kind"] == "ack" and e["value"]["revision"] == "2")
+        revision["ms"] += 1000
+        self.assertEqual(measure(truth, state(events))["acknowledged"], len(truth["expected"]) - 1)
+
+    def test_async_requires_work_during_each_wave(self):
+        truth = generate("dispatch-alerts", "hard", 36).truth
+        data = async_evidence(truth)
+        records = [item for item in truth["work_schedule"] if item["wave"] == 3]
+        missed = {item["id"] for item in records}
+        data = [item for item in data if item["kind"] != "work" or item["value"]["id"] not in missed]
+        result = measure(truth, state(data))
+        self.assertTrue(result["checks"]["main_work_minimum"])
+        self.assertFalse(result["checks"]["all_work_waves"])
+        self.assertEqual(result["quality"], 0)
+        data.append(event("work", {"id": records[0]["id"], "value": records[0]["value"]}, 1000, "main"))
+        self.assertFalse(measure(truth, state(data))["checks"]["all_work_waves"])
+        data = [item for item in data if item["kind"] != "work-stimulus" or item["value"]["id"] not in missed]
+        self.assertEqual(measure(truth, state(data))["status"], "unmeasured")
+
+    def test_hard_alerts_overlap_while_later_work_starts_hidden(self):
+        for seed in (36, 81, 127):
+            instance = generate("window-alerts", "hard", seed)
+            truth = instance.truth
+            arrivals = sorted(item["at_ms"] for item in truth["schedule"])
+            self.assertLess(arrivals[2] - arrivals[0], truth["schedule"][0]["deadline_ms"])
+            main = next(window for window in instance.fixture["windows"] if window["id"] == "main")
+            self.assertTrue(all(item["id"] not in main["html"] for item in truth["work_schedule"]))
+
+    def test_tracking_difficulty_varies_speed_after_begin(self):
+        changes = [generate("pointer-track", level, 36).fixture["canvas"]["motion_changes"] for level in LEVELS]
+        self.assertEqual([len(level) for level in changes], [0, 4, 8])
+        self.assertTrue(all(item["multiplier"] > 0 for item in changes[1]))
+        self.assertTrue(any(item["multiplier"] < 0 for item in changes[2]))
 
 
 class ReferenceAndAggregation(unittest.TestCase):

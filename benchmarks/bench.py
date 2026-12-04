@@ -26,7 +26,7 @@ from tasks import CATALOG, DIMENSIONS, INDEX, LEVELS, generate
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent / "target" / "cua-benchmark"
 SESSIONS = Path.home() / ".codex" / "sessions"
-VERSION = 2
+VERSION = 3
 
 
 def digest(path):

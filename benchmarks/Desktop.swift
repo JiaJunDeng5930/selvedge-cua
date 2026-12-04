@@ -26,6 +26,11 @@ struct WindowSpec: Decodable {
     let hidden: Bool
 }
 
+struct MotionChange: Decodable {
+    let at_ms: Double
+    let multiplier: Double
+}
+
 struct CanvasSpec: Decodable {
     let mode: String
     let title: String
@@ -36,6 +41,7 @@ struct CanvasSpec: Decodable {
     let gaps: [Int]?
     let duration_ms: Double?
     let frequency: Double?
+    let motion_changes: [MotionChange]?
     let phase: Double?
     let radius: Double?
     let amplitude: Double?
@@ -46,8 +52,10 @@ struct CanvasSpec: Decodable {
 
 struct Stimulus: Codable {
     let id: String
-    let revision: String
-    let action: String
+    let revision: String?
+    let action: String?
+    let value: String?
+    let wave: Int?
     let channel: String
     let at_ms: Double
 }
@@ -256,9 +264,9 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         }
         let schedule = plan.schedule ?? []
         while scheduled < schedule.count && schedule[scheduled].at_ms <= time {
-            let alert = schedule[scheduled]
-            if let data = try? JSONEncoder().encode(alert), let json = String(data: data, encoding: .utf8) {
-                pages[alert.channel]?.evaluateJavaScript("window.publishAlert(\(json))") { [weak self] _, failure in
+            let item = schedule[scheduled]
+            if let data = try? JSONEncoder().encode(item), let json = String(data: data, encoding: .utf8) {
+                pages[item.channel]?.evaluateJavaScript("window.publishStimulus(\(json))") { [weak self] _, failure in
                     if let failure {
                         self?.error = failure.localizedDescription
                         self?.status = "error"
@@ -298,6 +306,7 @@ final class Surface: NSView {
     var passage = 0
     var summary = "Ready"
     var sequenceStatus: NSTextField?
+    var targetReadout: NSTextField?
 
     init(_ spec: CanvasSpec, fixture: Fixture) {
         self.spec = spec
@@ -317,6 +326,13 @@ final class Surface: NSView {
                 button.frame = CGRect(x: 24 + index * 128, y: 266, width: 123, height: 33)
                 addSubview(button)
             }
+        }
+        if spec.mode == "tracking" {
+            let readout = NSTextField(labelWithString: "Waiting for target")
+            readout.frame = CGRect(x: 272, y: 340, width: 344, height: 32)
+            readout.font = .monospacedDigitSystemFont(ofSize: 15, weight: .regular)
+            addSubview(readout)
+            targetReadout = readout
         }
     }
 
@@ -368,15 +384,31 @@ final class Surface: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        pointer = point(event)
+        updatePointer(point(event))
+    }
+
+    override func mouseExited(with event: NSEvent) { updatePointer(nil) }
+
+    func updatePointer(_ next: CGPoint?) {
+        let previous = pointer
+        pointer = next
+        if spec.mode == "tracking", fixture.status == "running", let radius = spec.radius {
+            func withinTarget(_ point: CGPoint?) -> Bool {
+                guard let point else { return false }
+                return hypot(point.x - target.x, point.y - target.y) <= radius
+            }
+            // The target changes on ticks, but a response can arrive between two ticks.
+            let time = fixture.elapsed()
+            if withinTarget(previous) != withinTarget(next), time < (spec.duration_ms ?? 0) {
+                recordSample(at: time)
+            }
+        }
         needsDisplay = true
     }
 
-    override func mouseExited(with event: NSEvent) { pointer = nil; needsDisplay = true }
-
     override func mouseDown(with event: NSEvent) {
         guard fixture.status == "running" else { return }
-        pointer = point(event)
+        updatePointer(point(event))
         if spec.path != nil {
             drag = [dragPoint(event)]
         } else if spec.mode == "interception" {
@@ -387,13 +419,11 @@ final class Surface: NSView {
                 "x": p.x, "y": p.y, "target_x": whereNow.x, "target_y": whereNow.y, "passage": identity,
             ])
         }
-        needsDisplay = true
     }
 
     override func mouseDragged(with event: NSEvent) {
-        pointer = point(event)
+        updatePointer(point(event))
         drag?.append(dragPoint(event))
-        needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -402,9 +432,8 @@ final class Surface: NSView {
             fixture.receipt("drag", channel: "canvas", value: points)
             drag = nil
         }
-        pointer = point(event)
         summary = "Drag recorded"
-        needsDisplay = true
+        updatePointer(point(event))
     }
 
     override func keyDown(with event: NSEvent) {
@@ -425,7 +454,16 @@ final class Surface: NSView {
         let seconds = time / 1000
         let phase = spec.phase ?? 0
         if spec.mode == "tracking" {
-            let theta = 2 * .pi * (spec.frequency ?? 0.25) * seconds + phase
+            var progress = 0.0
+            var lastChange = 0.0
+            var speed = 1.0
+            for change in spec.motion_changes ?? [] where change.at_ms < time {
+                progress += (change.at_ms - lastChange) * speed
+                lastChange = change.at_ms
+                speed = change.multiplier
+            }
+            progress += (time - lastChange) * speed
+            let theta = 2 * .pi * (spec.frequency ?? 0.25) * progress / 1000 + phase
             return (CGPoint(x: 320 + 190 * sin(theta), y: 190 + 76 * cos(theta * 0.91)), 0)
         }
         if spec.mode == "steering" {
@@ -446,9 +484,18 @@ final class Surface: NSView {
             let direction = (held.contains(124) ? 1.0 : 0) - (held.contains(123) ? 1.0 : 0)
             position = min(616, max(24, position + direction * 230 * (time - (lastSample ?? time)) / 1000))
         }
-        lastSample = time
         sampleTime = time
         (target, passage) = movingTarget(time)
+        if let targetReadout {
+            targetReadout.stringValue = "Target x \(Int(target.x.rounded())), y \(Int(target.y.rounded()))"
+        }
+        recordSample(at: time)
+        needsDisplay = true
+    }
+
+    func recordSample(at time: Double) {
+        if let lastSample, time <= lastSample { return }
+        lastSample = time
         var sample: [String: Any] = ["ms": time, "target_x": target.x, "target_y": target.y]
         if spec.mode == "steering" {
             sample["x"] = position
@@ -457,7 +504,6 @@ final class Surface: NSView {
             sample["y"] = pointer.y
         }
         fixture.samples.append(sample)
-        needsDisplay = true
     }
 
     func text(_ value: String, at point: CGPoint, size: CGFloat = 15) {

@@ -36,13 +36,25 @@ It has no normalized score. The report identifies the reference file used.
 The initial difficulty settings are pilot values. Declare a new suite version
 when calibrated parameter ranges or scoring rules change.
 
+**Difficulty calibration.** Run the same participant settings and seeds across
+levels. Give the participant the task prompt and application surface. Record
+raw outcomes and timings for each level. Compare those results before using a
+level in a published comparison. A fixture acceptance script can use verifier
+data to exercise a judge. Such a run supplies no evidence about difficulty or
+participant performance.
+
 **Sustained questions.** The fixture measures a declared interval from Begin.
 Pointer and steering tasks score the proportion of that interval within the
 requested error bound. Interception scores the fraction of target passages
 hit. The fixture samples target state and received input independently of
-Codex. A stalled measurement is unmeasured, whereas observed inactive control
-is a real zero. The asynchronous tasks score timely correct response rates
-only after an absolute correct-throughput minimum is reached. A response
+Codex. Pointer tracking also samples when received input enters or leaves
+the tolerance region between target updates. A stalled measurement is
+unmeasured, whereas observed inactive control is a real zero. The asynchronous
+tasks score timely correct response rates
+after an absolute correct-throughput minimum and one correct submission in
+each primary-work wave. Work is revealed in three seed-dependent waves with
+alerts arriving during each wave. A new wave replaces its predecessor's work.
+Higher levels bunch more alerts inside a shorter time span. A response
 must match the event's ID, owning window, requested action and current
 revision. Each event counts once, with enough time for a response before
 the measurement interval ends. Stale revisions cannot earn credit.
@@ -72,12 +84,12 @@ pilot range, not its measured operating limits.
 | Batch · Select records | 16/48/120 records; different initial and desired sets | Full committed selection set and unchanged non-targets |
 | Batch · Apply structured edits | 8/24/60 records with independently generated patch values | Full committed record map equals the patch applied to the original |
 | Batch · Order cards | 6/12/20 cards; seeded starting permutation | Exact committed card order |
-| Real time · Pointer tracking | 0.25/0.40/0.60 Hz, radius 44/32/22 points over 15 s | Time within target radius using window-local delivered pointer positions |
+| Real time · Pointer tracking | 0.25/0.40/0.60 Hz base speed, radius 44/32/22 points, and 0/4/8 seeded speed changes over 15 s; hard can reverse direction. The app exposes only the current position in the readout. | Time within target radius using window-local delivered pointer positions |
 | Real time · Keyboard steering | Amplitude 58/88/118, half-width 48/34/24 over 15 s | Time the controlled marker stays within the lane, using received held-key state |
 | Real time · Moving interception | 5/8/12 passages, radius 42/32/25 over 15 s | Moving passages hit on the first click of each passage |
 | Asynchronous · Dispatch alerts | 3/6/9 events, 4/3/2 s deadlines over 25 s | Correct timely acknowledgement and 3/5/7 correct primary records |
 | Asynchronous · Alerts across windows | 2/3/4 windows, 4/7/10 events, 4/3/2 s deadlines over 25 s | Acknowledgements received in the correct window and 3/5/7 primary records |
-| Asynchronous · Changing instructions | 4/7/10 requests, alternating revisions, 4/3/2 s deadlines over 25 s | Correct timely final-revision acknowledgement and 3/5/7 primary records |
+| Asynchronous · Changing instructions | 4/7/10 requests, alternating revisions, 4/3/2 s for new alerts and 3.5/1.4/0.7 s for revised alerts | Correct timely final-revision acknowledgement and 3/5/7 correct primary records |
 | Workflow · Approval and handoff | 2/3/4 dependent stages in separate windows | Every application commit is correct and the chain reaches its final destination |
 | Workflow · Reconcile delivery | 4/9/16 entries across two sources and a destination | Committed reconciliation uses amended values and excludes distractors |
 | Workflow · Route requests | 3/7/12 requests and 2/3/4 destination processes with explicit rules | Every destination has its exact request set |
