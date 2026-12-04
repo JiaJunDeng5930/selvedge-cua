@@ -126,8 +126,8 @@ run directory out of the doing chat's project. The tool-use audit and task
 verifiers are intended for controlled evaluation.
 
 The two witness profiles share the same basic permission boundary. `typing`
-keeps entering text in one front window. `editing` also changes the active
-editor and publishes and pastes user clipboard text. Both observe focus,
+keeps entering text in the front editor. `editing` also publishes and pastes
+user clipboard text. Both observe focus,
 window coverage and system pointer movement. To calibrate on a test desktop,
 deliberately take and restore focus during one attempt, then try altering the
 next pasted text during an editing attempt. Compare these records with an

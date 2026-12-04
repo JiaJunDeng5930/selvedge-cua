@@ -24,7 +24,7 @@ from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
 
 from artifacts import read_workbook
-from codex_log import SessionWatcher, read_trial
+from codex_log import SessionWatcher, allowed_tool, host_bookkeeping, read_trial
 from report import render_html, summarize
 from tasks import FAMILIES, INDEX, TASKS, score
 
@@ -141,7 +141,8 @@ def compiled(root, source, name, bundle_id=None):
             }))
         else:
             staged_executable = staging / name
-        subprocess.run(["xcrun", "swiftc", str(source), "-o", str(staged_executable)], check=True)
+        subprocess.run(["xcrun", "swiftc", "-module-cache-path", str(root / "support" / "swift-modules"),
+                        str(source), "-o", str(staged_executable)], check=True)
         if bundle_id:
             subprocess.run(["codesign", "--force", "--sign", "-", str(staged_bundle)], check=True)
             staged_bundle.rename(directory / staged_bundle.name)
@@ -437,7 +438,11 @@ def grade(run):
         observed = capture["foreground"]
         chat = capture["session_at_stop"] or {}
         outcome_status = capture["status"]
-        first = chat.get("first_action")
+        allowed = lambda call: allowed_tool(call["tool"], config["tool_server"])
+        calls = chat.get("tools", [])
+        outside = [call["tool"] for call in calls if not allowed(call)]
+        first = min((call["at"] for call in calls if call["at"] is not None and allowed(call)
+                     and not host_bookkeeping(call["tool"])), default=None)
         reason = capture["reason"]
         if first is not None and first < observed["armed_at"]:
             outcome_status, reason = "invalid", "A tool call started before the foreground witness was armed"
@@ -447,6 +452,8 @@ def grade(run):
             outcome_status, reason = "invalid", "No scripted user input was injected during the capture"
         if observed.get("error"):
             outcome_status, reason = "invalid", observed["error"]
+        if first is not None and any(event["at"] < first for event in observed.get("violation_events", [])):
+            outcome_status, reason = "invalid", "Foreground interference preceded the first Selvedge call"
         answer = chat.get("answer", "")
         if task["driver"].startswith("legacy:"):
             case = task["driver"].split(":", 1)[1]
@@ -456,7 +463,7 @@ def grade(run):
             checks = score(task, outcome["application"], answer, outcome["artifacts"])
         checks.update(outcome["checks"])
         checks["foreground_undisturbed"] = not observed["violations"]
-        checks["used_only_tested_tool"] = first is not None and not chat.get("outside_tools")
+        checks["used_only_tested_tool"] = first is not None and not outside
         checks["completed_before_deadline"] = outcome_status == "completed"
         actual_usage = chat.get("usage")
         if outcome_status != "completed" and actual_usage:
@@ -466,8 +473,9 @@ def grade(run):
             "success": all(checks.values()) if outcome_status != "invalid" else None,
             "usage": actual_usage, "context": chat.get("context"),
             "session": chat.get("session"), "turn": chat.get("turn"),
-            "answer": answer, "outside_tools": chat.get("outside_tools", []),
+            "answer": answer, "outside_tools": outside,
             "foreground_violations": observed["violations"],
+            "foreground_violation_events": observed.get("violation_events", []),
             "observed_binary_pids": capture["observed_binary_pids"],
             "foreground_profile": config["foreground"] or task["profile"],
             "desktop": read(run / "desktop-environment.json"),

@@ -3,9 +3,15 @@
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import json
+import re
 
 
 COUNTS = ("input_tokens", "cached_input_tokens", "output_tokens")
+WRAPPED_CALL = re.compile(r"""\btools\s*(?:\.\s*(\w+)|\[\s*['"](\w+)['"]\s*\])\s*\(""")
+OTHER_EXECUTED_ITEMS = {
+    "CommandExecution", "FileChange", "WebSearch", "DynamicToolCall",
+    "CollabAgentToolCall", "ImageGeneration",
+}
 
 
 def timestamp(row):
@@ -36,13 +42,26 @@ def text_content(content):
     return ""
 
 
-def user_message(row):
+def task_prompt(row):
     payload = row["payload"]
     if row["type"] == "response_item" and payload.get("type") == "message" and payload.get("role") == "user":
         return text_content(payload.get("content"))
     if row["type"] == "event_msg" and payload.get("type") == "user_message":
         return text_content(payload.get("message"))
+    if (row["type"] == "response_item" and payload.get("type") == "function_call_output"
+            and payload.get("namespace") == "codex_app" and payload.get("name") == "create_thread"):
+        body = text_content(payload.get("output"))
+        if body.startswith("<codex_delegation>"):
+            return body
     return ""
+
+
+def primary_chat(metadata):
+    source = metadata.get("source")
+    thread_source = metadata.get("thread_source")
+    return (not metadata.get("parent_thread_id")
+            and not (isinstance(source, dict) and "subagent" in source)
+            and thread_source != "guardian_review")
 
 
 def usage_fields(value):
@@ -59,10 +78,14 @@ def tool_name(payload):
     return f"{namespace.rstrip('.')}.{name}" if namespace else name
 
 
+def host_bookkeeping(name):
+    return name.casefold() in ("tool_search", "tool_search.tool_search", "wait", "functions.wait")
+
+
 def allowed_tool(name, server):
     normalized = name.casefold().replace("-", "_")
     server = server.casefold().replace("-", "_")
-    if normalized in ("tool_search", "tool_search.tool_search"):
+    if host_bookkeeping(normalized):
         return True
     parts = normalized.replace("__", ".").split(".")
     server_parts = server.replace("__", ".").split(".")
@@ -123,6 +146,8 @@ def read_trial(path, marker, server):
             kind = data.get("type")
             at = timestamp(row)
             if outer == "session_meta":
+                if not primary_chat(data):
+                    return None
                 session_id = data.get("id")
                 host_version = data.get("cli_version")
             if outer == "turn_context":
@@ -134,7 +159,7 @@ def read_trial(path, marker, server):
                     break
                 current = Turn(id=data.get("turn_id"), started_at=at, baseline=previous,
                                context=contexts.get(data.get("turn_id"), {}))
-            if marker in user_message(row) and selected is None:
+            if f"Benchmark run ID: {marker}" in task_prompt(row) and selected is None:
                 selected = current
                 prior_at_selection = prior_turns
                 current.prompt_at = at
@@ -148,13 +173,31 @@ def read_trial(path, marker, server):
                     current.responses[data["response_id"]] = counts
             if outer == "response_item" and kind in ("function_call", "custom_tool_call"):
                 if selected is current:
-                    current.calls.append({"tool": tool_name(data), "at": at})
+                    if kind == "custom_tool_call" and data.get("name") == "exec":
+                        # Codex Desktop emits actual executions as item events. Also retain
+                        # explicit disallowed calls if the wrapper ends before an item is logged.
+                        for dot, bracket in WRAPPED_CALL.findall(data.get("input", "")):
+                            name = dot or bracket
+                            if not allowed_tool(name, server):
+                                current.calls.append({"tool": name, "at": at})
+                    else:
+                        current.calls.append({"tool": tool_name(data), "at": at})
+            if (outer == "event_msg" and kind == "item_completed" and selected is current
+                    and (not current.id or data.get("turn_id") == current.id)):
+                item = data.get("item") or {}
+                item_type = item.get("type")
+                started = data.get("started_at_ms")
+                if item_type == "McpToolCall":
+                    name = f"{item.get('server')}.{item.get('tool')}"
+                    current.calls.append({"tool": name, "at": started / 1000 if started else at})
+                elif item_type in OTHER_EXECUTED_ITEMS:
+                    current.calls.append({"tool": item_type, "at": started / 1000 if started else at})
             if outer == "response_item" and kind == "message" and data.get("role") == "assistant":
                 if data.get("phase") != "commentary":
                     current.answer = text_content(data.get("content"))
             if outer == "event_msg" and kind in ("task_complete", "turn_aborted"):
                 matching = not current.id or not data.get("turn_id") or current.id == data["turn_id"]
-                if matching:
+                if matching and current.status is None:
                     current.ended_at = at
                     current.status = "completed" if kind == "task_complete" else "interrupted"
                     if kind == "task_complete" and isinstance(data.get("last_agent_message"), str):
@@ -167,21 +210,23 @@ def read_trial(path, marker, server):
         "prompt_at": selected.prompt_at, "ended_at": selected.ended_at, "status": selected.status,
         "context": selected.context | {"codex_version": host_version},
         "answer": selected.answer, "usage": selected.tokens(),
-        "first_action": next((c["at"] for c in selected.calls if allowed_tool(c["tool"], server)
-                              and not c["tool"].endswith("tool_search")), None),
+        "first_action": min((c["at"] for c in selected.calls if c["at"] is not None
+                             and allowed_tool(c["tool"], server)
+                             and not host_bookkeeping(c["tool"])), default=None),
         "tools": selected.calls,
         "outside_tools": [c["tool"] for c in selected.calls if not allowed_tool(c["tool"], server)],
     }
 
 
 class SessionWatcher:
-    """Find the unique run marker in new user messages, without copying transcripts."""
+    """Find a run marker delivered to a primary Codex chat."""
 
     def __init__(self, sessions, marker, since):
         self.sessions = sessions
         self.marker = marker
         self.since = since
         self.offsets = {}
+        self.ignored = set()
 
     def find(self):
         now = datetime.now().astimezone()
@@ -191,6 +236,8 @@ class SessionWatcher:
             day = self.sessions / date.strftime("%Y/%m/%d")
             candidates.update(day.glob("rollout-*.jsonl"))
         for path in sorted(candidates, reverse=True):
+            if path in self.ignored:
+                continue
             try:
                 info = path.stat()
                 if info.st_mtime < self.since:
@@ -201,10 +248,15 @@ class SessionWatcher:
                         if not line.endswith(b"\n"):
                             break
                         self.offsets[path] = handle.tell()
+                        if b'"session_meta"' in line:
+                            row = next(json_lines([line]), None)
+                            if row and row["type"] == "session_meta" and not primary_chat(row["payload"]):
+                                self.ignored.add(path)
+                                break
                         if self.marker.encode() not in line:
                             continue
                         row = next(json_lines([line]), None)
-                        if row and self.marker in user_message(row):
+                        if row and f"Benchmark run ID: {self.marker}" in task_prompt(row):
                             return path
             except FileNotFoundError:
                 continue

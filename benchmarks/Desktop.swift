@@ -124,21 +124,23 @@ final class Witness: NSObject, NSWindowDelegate {
     let state: String
     let editing: Bool
     let app = NSApplication.shared
-    var windows: [NSWindow] = []
-    var editors: [NSTextView] = []
-    var expected = ["", ""]
-    var current = 0
+    var window: NSWindow!
+    var editor: NSTextView!
+    var expected = ""
     var timer: Timer?
     var armedAt: TimeInterval?
     var stoppedAt: TimeInterval?
     var activationDeadline: TimeInterval?
+    var nextProbe: TimeInterval = 0
     var lastClipboardCheck: String?
+    var lastScriptedClipboardChange: Int?
+    var initialClipboard: [[(NSPasteboard.PasteboardType, Data)]] = []
     var pointer: CGPoint?
     var deviations: [String] = []
+    var violationEvents: [[String: Any]] = []
     var error: String?
     var tick = 0
     var samples = 0
-    var switching = false
     var settling = false
     var activationObservers: [NSObjectProtocol] = []
 
@@ -149,24 +151,29 @@ final class Witness: NSObject, NSWindowDelegate {
     }
 
     func start() {
+        let menu = NSMenu()
+        let appMenu = NSMenuItem()
+        appMenu.submenu = NSMenu()
+        menu.addItem(appMenu)
+        let edit = NSMenuItem()
+        let actions = NSMenu(title: "Edit")
+        actions.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.submenu = actions
+        menu.addItem(edit)
+        app.mainMenu = menu
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-        for index in 0..<(editing ? 2 : 1) {
-            let rect = NSRect(x: max(screen.minX + 260, screen.maxX - 470),
-                              y: screen.minY + 160 + CGFloat(index * 35),
-                              width: 420, height: 265)
-            let window = NSWindow(contentRect: rect, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-            window.title = "Benchmark user editor \(index + 1)"
-            window.delegate = self
-            let editor = NSTextView(frame: window.contentView!.bounds.insetBy(dx: 18, dy: 18))
-            editor.isRichText = false
-            editor.isAutomaticSpellingCorrectionEnabled = false
-            editor.isAutomaticTextCompletionEnabled = false
-            editor.isAutomaticQuoteSubstitutionEnabled = false
-            editor.isAutomaticDashSubstitutionEnabled = false
-            window.contentView!.addSubview(editor)
-            windows.append(window)
-            editors.append(editor)
-        }
+        let rect = NSRect(x: max(screen.minX + 260, screen.maxX - 470),
+                          y: screen.minY + 160, width: 420, height: 265)
+        window = NSWindow(contentRect: rect, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.title = "Benchmark user editor"
+        window.delegate = self
+        editor = NSTextView(frame: window.contentView!.bounds.insetBy(dx: 18, dy: 18))
+        editor.isRichText = false
+        editor.isAutomaticSpellingCorrectionEnabled = false
+        editor.isAutomaticTextCompletionEnabled = false
+        editor.isAutomaticQuoteSubstitutionEnabled = false
+        editor.isAutomaticDashSubstitutionEnabled = false
+        window.contentView!.addSubview(editor)
         activationObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.checkFocus() })
@@ -182,8 +189,8 @@ final class Witness: NSObject, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        if armedAt != nil && stoppedAt == nil && !switching,
-           let old = notification.object as? NSWindow, old === windows[current] {
+        if armedAt != nil && stoppedAt == nil,
+           let old = notification.object as? NSWindow, old === window {
             record("The user editor lost keyboard focus")
         }
     }
@@ -191,24 +198,34 @@ final class Witness: NSObject, NSWindowDelegate {
     private func record(_ issue: String) {
         guard !deviations.contains(issue) else { return }
         deviations.append(issue)
+        let foreground = NSWorkspace.shared.frontmostApplication
+        violationEvents.append([
+            "issue": issue,
+            "at": Date().timeIntervalSince1970,
+            "frontmost_pid": foreground?.processIdentifier ?? 0,
+            "frontmost_bundle": foreground?.bundleIdentifier ?? "",
+            "expected_window": window.windowNumber,
+            "witness_active": app.isActive,
+            "expected_window_is_key": window.isKeyWindow,
+        ])
         save()
     }
 
     private func checkFocus() {
-        guard armedAt != nil, stoppedAt == nil, !switching else { return }
-        if !app.isActive || !windows[current].isKeyWindow {
+        guard armedAt != nil, stoppedAt == nil else { return }
+        if !app.isActive || !window.isKeyWindow {
             record("The user editor was not the active key window")
         }
         let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                              kCGNullWindowID) as? [[String: Any]] ?? []
         for row in rows {
-            if (row[kCGWindowNumber as String] as? Int) == windows[current].windowNumber { break }
+            if (row[kCGWindowNumber as String] as? Int) == window.windowNumber { break }
             guard (row[kCGWindowLayer as String] as? Int) == 0,
                   (row[kCGWindowOwnerPID as String] as? Int32) != getpid(),
                   let bounds = row[kCGWindowBounds as String] as? [String: Any],
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
                   let primary = rows.first(where: {
-                    ($0[kCGWindowNumber as String] as? Int) == windows[current].windowNumber
+                    ($0[kCGWindowNumber as String] as? Int) == window.windowNumber
                   }),
                   let ownBounds = primary[kCGWindowBounds as String] as? [String: Any],
                   let own = CGRect(dictionaryRepresentation: ownBounds as CFDictionary)
@@ -220,18 +237,10 @@ final class Witness: NSObject, NSWindowDelegate {
         }
     }
 
-    private func moveToEditor(_ index: Int) {
-        switching = true
-        current = index
-        windows[index].makeKeyAndOrderFront(nil)
-        windows[index].makeFirstResponder(editors[index])
-        editors[index].setSelectedRange(NSRange(location: editors[index].string.utf16.count, length: 0))
-        switching = false
-    }
-
     private func post(_ key: CGKeyCode, text: String? = nil, command: Bool = false) {
-        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: true),
-              let up = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: false)
+        let source = CGEventSource(stateID: .privateState)
+        guard let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)
         else { finish(error: "Could not create a synthetic keyboard event"); return }
         if let text {
             let units = Array(text.utf16)
@@ -243,8 +252,10 @@ final class Witness: NSObject, NSWindowDelegate {
             down.flags = .maskCommand
             up.flags = .maskCommand
         }
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        // Route through the logged-in session, after hardware input filters.
+        // macOS still chooses the recipient from the real foreground focus.
+        down.post(tap: .cgSessionEventTap)
+        up.post(tap: .cgSessionEventTap)
     }
 
     private func update() {
@@ -263,21 +274,37 @@ final class Witness: NSObject, NSWindowDelegate {
                     return
                 }
                 app.setActivationPolicy(.regular)
-                moveToEditor(0)
+                window.makeKeyAndOrderFront(nil)
                 app.activate(ignoringOtherApps: true)
                 activationDeadline = now + 4
             }
         }
         if let deadline = activationDeadline, armedAt == nil {
-            if app.isActive && windows[current].isKeyWindow {
-                armedAt = now
-                pointer = CGEvent(source: nil)?.location
-                save()
-            } else if now > deadline {
-                finish(error: "The witness could not become the active key window")
+            if app.isActive && window.isKeyWindow {
+                if !editor.string.isEmpty && editor.string.allSatisfy({ $0 == "x" }) {
+                    // Key-window status can become true before the first real
+                    // event will route to it. Arm only after seeing delivery.
+                    expected = editor.string
+                    armedAt = now
+                    pointer = CGEvent(source: nil)?.location
+                    if editing {
+                        initialClipboard = (NSPasteboard.general.pasteboardItems ?? []).map { item in
+                            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+                        }
+                    }
+                    save()
+                } else if !editor.string.isEmpty {
+                    finish(error: "Unexpected input arrived during the witness startup probe")
+                } else if now >= nextProbe {
+                    if window.makeFirstResponder(editor) { post(7, text: "x") }  // ANSI X
+                    nextProbe = now + 0.45
+                }
+            }
+            if armedAt == nil && now > deadline {
+                finish(error: "The front editor did not receive the startup keyboard probe")
             }
         }
-        guard armedAt != nil, stoppedAt == nil else { return }
+        guard let armedAt, stoppedAt == nil else { return }
         guard screenAvailable() else { finish(error: "The display became unavailable"); return }
         checkFocus()
         if let pointer, let currentPointer = CGEvent(source: nil)?.location,
@@ -287,28 +314,27 @@ final class Witness: NSObject, NSWindowDelegate {
         tick += 1
         // Let events posted on the previous beat reach the editor before comparing its text.
         if tick % 14 == 6 { compareText() }
-        guard !settling, tick % 14 == 1, deviations.isEmpty else { return }
-        let target = editing && samples % 7 == 4 ? 1 - current : current
-        if target != current { moveToEditor(target) }
+        guard !settling, now - armedAt >= 0.55, tick % 14 == 1, deviations.isEmpty else { return }
         if editing && samples % 7 == 2 {
             let value = "copy\(samples)"
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(value, forType: .string)
             lastClipboardCheck = value
+            lastScriptedClipboardChange = NSPasteboard.general.changeCount
         }
         if editing && samples % 7 == 3, let clipboard = lastClipboardCheck {
-            expected[current] += clipboard
+            expected += clipboard
             post(9, command: true)  // ANSI V
         } else {
             let letter = String(UnicodeScalar(97 + samples % 26)!)
-            expected[current] += letter
+            expected += letter
             post(0, text: letter)
         }
         samples += 1
     }
 
     private func compareText() {
-        if editors.indices.contains(where: { editors[$0].string != expected[$0] }) {
+        if editor.string != expected {
             record("The user editor received different text from the scripted input")
         }
     }
@@ -317,6 +343,16 @@ final class Witness: NSObject, NSWindowDelegate {
         guard stoppedAt == nil else { return }
         self.error = error
         if armedAt != nil { compareText() }
+        let clipboard = NSPasteboard.general
+        if let lastScriptedClipboardChange, clipboard.changeCount == lastScriptedClipboardChange {
+            let original = initialClipboard.map { values in
+                let item = NSPasteboardItem()
+                for (type, data) in values { item.setData(data, forType: type) }
+                return item
+            }
+            clipboard.clearContents()
+            if !original.isEmpty { clipboard.writeObjects(original) }
+        }
         stoppedAt = Date().timeIntervalSince1970
         timer?.invalidate()
         save()
@@ -332,7 +368,8 @@ final class Witness: NSObject, NSWindowDelegate {
     private func save() {
         var result: [String: Any] = [
             "pid": getpid(), "ready": true, "samples": samples, "violations": deviations,
-            "expected": Array(expected.prefix(editors.count)), "received": editors.map(\.string)
+            "violation_events": violationEvents,
+            "expected": [expected], "received": [editor.string]
         ]
         if let armedAt { result["armed_at"] = armedAt }
         if let stoppedAt { result["stopped_at"] = stoppedAt }
@@ -345,8 +382,12 @@ let args = Array(CommandLine.arguments.dropFirst())
 guard let mode = args.first else { exit(2) }
 switch mode {
 case "preflight":
-    guard screenAvailable(), CGPreflightPostEventAccess(), NSScreen.main != nil else {
-        FileHandle.standardError.write(Data("Use a lit, unlocked console and grant permission to post events.\n".utf8))
+    guard screenAvailable(), NSScreen.main != nil else {
+        FileHandle.standardError.write(Data("The benchmark requires a lit, unlocked macOS console.\n".utf8))
+        exit(1)
+    }
+    guard CGPreflightPostEventAccess() else {
+        FileHandle.standardError.write(Data("The witness cannot post keyboard events from this host. Use a local control terminal with macOS event permissions.\n".utf8))
         exit(1)
     }
     let display = CGDisplayBounds(CGMainDisplayID())
