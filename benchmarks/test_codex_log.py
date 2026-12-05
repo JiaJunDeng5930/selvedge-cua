@@ -68,6 +68,7 @@ class DesktopRolloutTests(unittest.TestCase):
             self.assertEqual(trial["session"], "desktop")
             self.assertEqual(trial["context"]["effort"], "medium")
             self.assertEqual(trial["previous_turns"], 0)
+            self.assertEqual(trial["prompt_at"], datetime.fromisoformat("2026-12-04T06:12:03+00:00").timestamp())
             self.assertIn({"tool": "selvedge-cua-mcp.run", "at": 1796364725.123}, trial["tools"])
             self.assertEqual(trial["usage"]["total_tokens"], 255)
             self.assertTrue(trial["usage"]["complete"])

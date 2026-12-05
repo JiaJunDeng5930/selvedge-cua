@@ -60,6 +60,11 @@ struct Stimulus: Codable {
     let at_ms: Double
 }
 
+struct Practice: Decodable {
+    let canvas: CanvasSpec?
+    let schedule: [Stimulus]?
+}
+
 struct Plan: Decodable {
     let windows: [WindowSpec]?
     let canvas: CanvasSpec?
@@ -68,6 +73,7 @@ struct Plan: Decodable {
     let stages: [String]?
     let publish_clock: String?
     let follow_clock: String?
+    let practice: Practice?
 
     var duration: Double? { duration_ms ?? canvas?.duration_ms }
 }
@@ -75,6 +81,15 @@ struct Plan: Decodable {
 struct StartClock: Decodable {
     let epoch: Double
     let origin: UInt64
+}
+
+struct PhaseControls: Encodable {
+    let message: String
+    let practiceLabel: String
+    let practiceEnabled: Bool
+    let officialLabel: String
+    let officialEnabled: Bool
+    let submits: Bool
 }
 
 final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
@@ -87,17 +102,28 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     var error: String?
     var epoch: Double?
     var origin: UInt64?
+    var practiceOrigin: UInt64?
+    var readyAt: Double?
+    var submittedAtMs: Double?
     var windows: [String: NSWindow] = [:]
     var pages: [String: WKWebView] = [:]
-    var readyPages = Set<String>()
+    var practicePages: [String: WKWebView] = [:]
+    var readyPages = Set<ObjectIdentifier>()
     var reachable = Set<String>()
     var entry: (window: NSWindow, title: String, content: NSView)?
     var surface: Surface?
+    var practiceButton: NSButton?
+    var officialButton: NSButton?
+    var phaseLabel: NSTextField?
+    var practiceWindow: NSWindow?
     var timer: Timer?
     var scheduled = 0
     var stage = 0
     var events: [[String: Any]] = []
     var samples: [[String: Any]] = []
+
+    var acceptsInput: Bool { status == "running" || status == "practice" }
+    var firstPageID: String? { plan.windows?.first { !$0.hidden }?.id }
 
     init(_ plan: Plan, journal: URL, control: URL, screen: CGRect) {
         self.plan = plan
@@ -119,10 +145,16 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     }
 
     func prepare() {
+        let controlsHeight: CGFloat = plan.practice == nil ? 0 : 54
         if let specification = plan.canvas {
-            let window = makeWindow(specification.title, index: 0, width: 640, height: 380)
-            let surface = Surface(specification, fixture: self)
-            window.contentView = surface
+            let window = makeWindow(specification.title, index: 0, width: 640, height: 380 + controlsHeight)
+            let surface = Surface(plan.practice?.canvas ?? specification, fixture: self)
+            if plan.practice != nil {
+                surface.frame.origin.y = controlsHeight
+                window.contentView?.addSubview(surface)
+            } else {
+                window.contentView = surface
+            }
             window.acceptsMouseMovedEvents = true
             window.initialFirstResponder = surface
             windows["canvas"] = window
@@ -130,36 +162,73 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         }
         for (index, specification) in (plan.windows ?? []).enumerated() {
             let window = makeWindow(specification.title, index: index,
-                                    width: min(740, screen.width - 170), height: min(570, screen.height - 165))
-            let config = WKWebViewConfiguration()
-            config.websiteDataStore = .nonPersistent()
-            config.userContentController.add(self, name: "bench")
-            let page = WKWebView(frame: window.contentView!.bounds, configuration: config)
-            page.navigationDelegate = self
-            page.autoresizingMask = [.width, .height]
-            window.contentView?.addSubview(page)
+                                    width: min(740, screen.width - 170),
+                                    height: min(570, screen.height - 165))
+            let frame = window.contentView!.bounds
+            let page = makePage(frame)
             windows[specification.id] = window
             pages[specification.id] = page
+            if plan.practice != nil {
+                let practicePage = makePage(frame)
+                practicePages[specification.id] = practicePage
+                window.contentView?.addSubview(practicePage)
+                practicePage.loadHTMLString(specification.html, baseURL: nil)
+            } else {
+                window.contentView?.addSubview(page)
+            }
             page.loadHTMLString(specification.html, baseURL: nil)
         }
         timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer!, forMode: .common)
-        if pages.isEmpty { showGate() }
+        if pages.isEmpty { showReady() }
         save()
     }
 
-    func showGate() {
+    func makePage(_ frame: CGRect) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(self, name: "bench")
+        let page = WKWebView(frame: frame, configuration: config)
+        page.navigationDelegate = self
+        page.autoresizingMask = [.width, .height]
+        return page
+    }
+
+    func showReady() {
         guard status == "loading" else { return }
         if plan.follow_clock != nil {
             status = "ready"
             save()
             return
         }
-        let firstPage = plan.windows?.first { !$0.hidden }
-        let firstWindow = windows["canvas"] ?? firstPage.flatMap { windows[$0.id] }
+        let firstWindow = windows["canvas"] ?? firstPageID.flatMap { windows[$0] }
         guard let window = firstWindow, let content = window.contentView else {
             error = "The benchmark has no initial task window."
             status = "error"
+            save()
+            return
+        }
+        if plan.practice != nil {
+            practiceWindow = window
+            if surface != nil {
+                let practice = NSButton(title: "Start practice", target: self, action: #selector(startPractice))
+                practice.frame = CGRect(x: 16, y: 11, width: 150, height: 32)
+                content.addSubview(practice)
+                practiceButton = practice
+                let official = NSButton(title: "Begin", target: self, action: #selector(begin))
+                official.frame = CGRect(x: 174, y: 11, width: 126, height: 32)
+                content.addSubview(official)
+                officialButton = official
+                let label = NSTextField(labelWithString: "")
+                label.frame = CGRect(x: 310, y: 13, width: content.bounds.width - 322, height: 25)
+                content.addSubview(label)
+                phaseLabel = label
+            }
+            revealTaskWindows()
+            window.makeKeyAndOrderFront(nil)
+            readyAt = Date().timeIntervalSince1970
+            status = "ready"
+            updatePhaseControls()
             save()
             return
         }
@@ -180,14 +249,39 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard let item = pages.first(where: { $0.value === webView }) else { return }
-        readyPages.insert(item.key)
-        if readyPages.count == pages.count { showGate() }
+        readyPages.insert(ObjectIdentifier(webView))
+        if readyPages.count == pages.count + practicePages.count { showReady() }
+    }
+
+    @objc func startPractice() {
+        guard let practice = plan.practice,
+              status == "ready" || status == "practice" || status == "practice_finished" else { return }
+        if let spec = practice.canvas { surface?.reset(to: spec) }
+        for page in practicePages.values { page.evaluateJavaScript("window.resetStimuli()", completionHandler: nil) }
+        scheduled = 0
+        practiceOrigin = DispatchTime.now().uptimeNanoseconds
+        status = "practice"
+        updatePhaseControls()
+        surface?.sample(at: 0)
+        focusCanvas()
+        save()
     }
 
     @objc func begin() {
-        guard status == "ready", plan.follow_clock == nil else { return }
-        revealTaskWindows()
+        guard plan.follow_clock == nil,
+              status == "ready" || status == "practice" || status == "practice_finished" else { return }
+        if plan.practice != nil {
+            if let spec = plan.canvas { surface?.reset(to: spec) }
+            for (id, practicePage) in practicePages {
+                practicePage.removeFromSuperview()
+                if let page = pages[id] { windows[id]?.contentView?.addSubview(page, positioned: .below, relativeTo: nil) }
+            }
+            practiceOrigin = nil
+            scheduled = 0
+            focusCanvas()
+        } else {
+            revealTaskWindows()
+        }
         let clock = StartClock(epoch: Date().timeIntervalSince1970,
                                origin: DispatchTime.now().uptimeNanoseconds)
         if let path = plan.publish_clock {
@@ -196,10 +290,58 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         start(clock)
     }
 
+    @objc func submitResult() {
+        guard status == "finished", submittedAtMs == nil else { return }
+        submittedAtMs = elapsed()
+        status = "submitted"
+        updatePhaseControls()
+        save()
+    }
+
+    func updatePhaseControls() {
+        guard plan.practice != nil else { return }
+        let message: String
+        switch status {
+        case "ready": message = "Practice or start the official attempt."
+        case "practice": message = "Practice"
+        case "practice_finished": message = "Practice ended. Restart or begin."
+        case "running": message = "Official attempt in progress"
+        case "finished": message = "Official attempt ended"
+        case "submitted": message = "Result submitted"
+        default: return
+        }
+        let canPractice = status == "ready" || status == "practice" || status == "practice_finished"
+        let submits = status == "finished" || status == "submitted"
+        let controls = PhaseControls(message: message,
+                                     practiceLabel: status == "ready" ? "Start practice" : "Restart practice",
+                                     practiceEnabled: canPractice,
+                                     officialLabel: submits ? "Submit result" : "Begin",
+                                     officialEnabled: canPractice || status == "finished",
+                                     submits: submits)
+        practiceButton?.title = controls.practiceLabel
+        practiceButton?.isEnabled = controls.practiceEnabled
+        officialButton?.title = controls.officialLabel
+        officialButton?.isEnabled = controls.officialEnabled
+        officialButton?.action = submits ? #selector(submitResult) : #selector(begin)
+        phaseLabel?.stringValue = controls.message
+        if let id = firstPageID, let data = try? JSONEncoder().encode(controls),
+           let json = String(data: data, encoding: .utf8) {
+            let page = origin == nil ? practicePages[id] : pages[id]
+            page?.evaluateJavaScript("window.setTrialPhase(\(json))", completionHandler: nil)
+        }
+    }
+
+    func focusCanvas() {
+        if let surface, let window = surface.window {
+            window.makeFirstResponder(surface)
+        }
+    }
+
     func start(_ clock: StartClock) {
         epoch = clock.epoch
         origin = clock.origin
         status = "running"
+        updatePhaseControls()
         surface?.needsDisplay = true
         if let surface, plan.duration != nil { surface.sample(at: 0) }
         save()
@@ -226,7 +368,7 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     }
 
     func elapsed() -> Double {
-        guard let origin else { return 0 }
+        guard let origin = origin ?? practiceOrigin else { return 0 }
         return Double(DispatchTime.now().uptimeNanoseconds - origin) / 1_000_000
     }
 
@@ -243,16 +385,24 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let sender = message.webView,
-              let item = pages.first(where: { $0.value === sender }),
               let body = message.body as? [String: Any],
               let kind = body["kind"] as? String, let value = body["value"]
         else { return }
-        receipt(kind, channel: item.key, value: value)
+        if kind == "trial-control", let id = firstPageID, let action = value as? String {
+            switch action {
+            case "practice" where sender === practicePages[id]: startPractice()
+            case "begin" where sender === practicePages[id]: begin()
+            case "submit" where sender === pages[id]: submitResult()
+            default: break
+            }
+        } else if let item = pages.first(where: { $0.value === sender }) {
+            receipt(kind, channel: item.key, value: value)
+        }
     }
 
     func tick() {
         if FileManager.default.fileExists(atPath: control.path) {
-            if status != "finished" && status != "error" { status = "closed" }
+            if status != "finished" && status != "submitted" && status != "error" { status = "closed" }
             retired = true
             save()
             exit(0)
@@ -263,25 +413,29 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             revealTaskWindows()
             start(clock)
         }
-        guard status == "running" else { return }
+        let practicing = status == "practice"
+        guard acceptsInput else { return }
         let time = elapsed()
         if let duration = plan.duration {
             surface?.sample(at: min(duration, time))
             if time >= duration {
-                status = "finished"
+                status = practicing ? "practice_finished" : "finished"
+                updatePhaseControls()
                 save()
                 return
             }
         }
-        let schedule = plan.schedule ?? []
+        let schedule = (practicing ? plan.practice?.schedule : plan.schedule) ?? []
+        let phaseOrigin = origin ?? practiceOrigin
         while scheduled < schedule.count && schedule[scheduled].at_ms <= time {
             let item = schedule[scheduled]
             if let data = try? JSONEncoder().encode(item), let json = String(data: data, encoding: .utf8) {
-                pages[item.channel]?.evaluateJavaScript("window.publishStimulus(\(json))") { [weak self] _, failure in
-                    if let failure {
-                        self?.error = failure.localizedDescription
-                        self?.status = "error"
-                        self?.save()
+                let page = practicing ? practicePages[item.channel] : pages[item.channel]
+                page?.evaluateJavaScript("window.publishStimulus(\(json))") { [weak self] _, failure in
+                    if let self, let failure, phaseOrigin == (self.origin ?? self.practiceOrigin) {
+                        self.error = failure.localizedDescription
+                        self.status = "error"
+                        self.save()
                     }
                 }
             }
@@ -297,6 +451,9 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             "display_width": screen.width, "display_height": screen.height,
         ]
         if let entry { result["gate_window"] = entry.window.windowNumber }
+        if let practiceWindow { result["practice_window"] = practiceWindow.windowNumber }
+        if let readyAt { result["ready_at"] = readyAt }
+        if let submittedAtMs { result["submitted_ms"] = submittedAtMs }
         if let epoch { result["started_at"] = epoch }
         if let error { result["error"] = error }
         writeJSON(result, journal)
@@ -304,7 +461,7 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
 }
 
 final class Surface: NSView {
-    let spec: CanvasSpec
+    var spec: CanvasSpec
     unowned let fixture: Fixture
     var pointer: CGPoint?
     var drag: [[String: Any]]?
@@ -351,9 +508,21 @@ final class Surface: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
+    func reset(to specification: CanvasSpec) {
+        spec = specification
+        pointer = nil
+        drag = nil
+        keySequence.removeAll()
+        held.removeAll()
+        position = 320
+        lastSample = nil
+        sampleTime = 0
+        summary = "Ready"
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         // A click or drag must count even when the challenge window is inactive.
-        fixture.status == "running" && (spec.path != nil || spec.mode == "interception")
+        fixture.acceptsInput && (spec.path != nil || spec.mode == "interception")
     }
 
     override func updateTrackingAreas() {
@@ -418,7 +587,7 @@ final class Surface: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        guard fixture.status == "running" else { return }
+        guard fixture.acceptsInput else { return }
         updatePointer(point(event))
         if spec.path != nil {
             drag = [dragPoint(event)]
@@ -426,6 +595,10 @@ final class Surface: NSView {
             let elapsed = fixture.elapsed()
             let (whereNow, identity) = movingTarget(elapsed)
             let p = point(event)
+            if fixture.status == "practice" {
+                let distance = hypot(p.x - whereNow.x, p.y - whereNow.y)
+                summary = distance <= (spec.radius ?? 25) ? "Hit" : "Miss"
+            }
             fixture.receipt("click", channel: "canvas", value: [
                 "x": p.x, "y": p.y, "target_x": whereNow.x, "target_y": whereNow.y, "passage": identity,
             ])
@@ -442,13 +615,13 @@ final class Surface: NSView {
             points.append(dragPoint(event))
             fixture.receipt("drag", channel: "canvas", value: points)
             drag = nil
+            summary = "Drag recorded"
         }
-        summary = "Drag recorded"
         updatePointer(point(event))
     }
 
     override func keyDown(with event: NSEvent) {
-        guard fixture.status == "running", !event.isARepeat else { return }
+        guard fixture.acceptsInput, !event.isARepeat else { return }
         if spec.mode == "steering" {
             held.insert(event.keyCode)
         } else if spec.mode == "keys", let key = event.charactersIgnoringModifiers?.lowercased() {
@@ -514,7 +687,7 @@ final class Surface: NSView {
             sample["x"] = pointer.x
             sample["y"] = pointer.y
         }
-        fixture.samples.append(sample)
+        if fixture.status == "running" { fixture.samples.append(sample) }
     }
 
     func text(_ value: String, at point: CGPoint, size: CGFloat = 15) {
@@ -549,8 +722,9 @@ final class Surface: NSView {
         NSColor.windowBackgroundColor.setFill()
         bounds.fill()
         text(spec.title, at: CGPoint(x: 20, y: 18), size: 21)
-        if fixture.origin == nil {
-            text("Waiting for Begin.", at: CGPoint(x: 20, y: 55))
+        if fixture.origin == nil && fixture.practiceOrigin == nil {
+            let waiting = fixture.plan.practice == nil ? "Waiting for Begin." : "Start practice or begin the official attempt."
+            text(waiting, at: CGPoint(x: 20, y: 55))
             return
         }
         if let path = spec.path {
@@ -587,6 +761,9 @@ final class Surface: NSView {
             }
             let remaining = max(0, (spec.duration_ms ?? 0) - sampleTime) / 1000
             text(String(format: "%.1f seconds remaining", remaining), at: CGPoint(x: 20, y: 344))
+            if spec.mode == "interception", fixture.practiceOrigin != nil {
+                text(summary, at: CGPoint(x: 272, y: 344))
+            }
         }
     }
 }

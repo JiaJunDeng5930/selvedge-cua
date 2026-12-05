@@ -203,7 +203,7 @@ def motion_score(truth, state):
 
 def async_score(truth, state):
     duration = truth["duration_ms"]
-    if state["status"] != "finished":
+    if state["status"] not in {"finished", "submitted"}:
         return unavailable("The asynchronous observation window has not finished")
     events = [item for item in state["events"] if 0 <= item["ms"] <= duration]
     schedule = {(item["id"], item["revision"]): item for item in truth["schedule"]}
@@ -269,12 +269,44 @@ def async_score(truth, state):
                              primary_waves=sorted(covered))
 
 
-def measure(truth, state, answer=None, answer_ms=None):
+def sustained_attempt(truth, state, delivery):
+    duration = truth["duration_ms"]
+    if state.get("ready_at") is None:
+        return unavailable("The practice surface was never presented")
+    status = state["status"]
+    result = None
+    if status in {"finished", "submitted"}:
+        judge = async_score if truth["kind"] == "asynchronous" else motion_score
+        result = judge(truth, state)
+        if result["status"] == "unmeasured":
+            return result
+    if status != "submitted":
+        if not state.get("retired"):
+            return unavailable("The official result has not been submitted")
+        checks = (result or {}).get("checks", {}) | {"submitted": False}
+        return completion(False, None, checks, official_duration_ms=duration,
+                          quality=(result or {}).get("quality"), total_ms=None)
+
+    viewed, source = delivery if delivery is not None else (state["ready_at"], "fixture_ready")
+    started, submitted = state.get("started_at"), state.get("submitted_ms")
+    if not all(type(value) in (int, float) and math.isfinite(value)
+               for value in (viewed, started, submitted)):
+        return unavailable("The total-time measurement is incomplete")
+    if viewed > started or submitted < duration:
+        return unavailable("The total-time measurement is out of order")
+    return result | {"checks": result["checks"] | {"submitted": True},
+                     "official_duration_ms": duration, "timing_source": source,
+                     "total_ms": (started - viewed) * 1000 + submitted}
+
+
+def measure(truth, state, answer=None, answer_ms=None, *, delivery=None):
     if state.get("error"):
         return unavailable(state["error"])
+    kind = truth["kind"]
+    if kind in SUSTAINED:
+        return sustained_attempt(truth, state, delivery)
     if state.get("started_at") is None:
         return unavailable("The fixture has not begun")
-    kind = truth["kind"]
     if kind == "answer":
         return answer_score(truth, answer, answer_ms)
     if kind == "commits":
@@ -283,10 +315,6 @@ def measure(truth, state, answer=None, answer_ms=None):
         return attempted_score(truth, state["events"], "drag", drag_checks)
     if kind == "keys":
         return attempted_score(truth, state["events"], "keys", key_checks)
-    if kind == "asynchronous":
-        return async_score(truth, state)
-    if kind in SUSTAINED:
-        return motion_score(truth, state)
     raise ValueError(f"Unknown scoring contract: {kind}")
 
 
@@ -299,7 +327,7 @@ def normalized(result, reference_ms=None):
     if kind == "unmeasured":
         return None
     if kind == "measured":
-        return 100 * result["quality"]
+        return 100 * result["quality"] * result["official_duration_ms"] / result["total_ms"]
     if kind == "incorrect":
         return 0.0
     if kind == "correct":

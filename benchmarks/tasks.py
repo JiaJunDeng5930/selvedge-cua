@@ -321,12 +321,34 @@ def asynchronous(rng, level, mode):
                                "at_ms": release + rng.randint(550, 1150), "deadline_ms": revision_deadline}
                 schedule.append(item)
             visible[ref] = item
+    phase_controls = ('<section aria-label="Attempt controls">'
+                      '<button id="practice">Start practice</button> '
+                      '<button id="official">Begin</button> '
+                      '<span id="phase" role="status">Practice or start the official attempt.</span></section>')
     work_template = ('<template id="work-item"><fieldset><legend></legend>'
                      + form("work", '<input name="id" type="hidden"><label><span></span> '
                             '<input name="value"></label>', "Save") + '</fieldset></template>')
     work_js = """const queue=document.getElementById('queue');
 const template=document.getElementById('work-item');
+const practice=document.getElementById('practice'), official=document.getElementById('official');
+let primaryAction='begin';
+practice.onclick=()=>send('trial-control','practice');
+official.onclick=()=>send('trial-control',primaryAction);
+window.setTrialPhase=phase=>{
+  practice.textContent=phase.practiceLabel;
+  practice.disabled=!phase.practiceEnabled;
+  official.textContent=phase.officialLabel;
+  official.disabled=!phase.officialEnabled;
+  primaryAction=phase.submits?'submit':'begin';
+  document.getElementById('phase').textContent=phase.message;
+};
 let wave=0;
+window.resetStimuli=()=>{
+  queue.replaceChildren();
+  wave=0;
+  document.getElementById('wave').textContent='Waiting for work';
+  showStatus('');
+};
 window.publishStimulus=data=>{
   if(data.wave!==wave){
     queue.replaceChildren();
@@ -341,10 +363,11 @@ window.publishStimulus=data=>{
   queue.appendChild(row);
   send('work-stimulus',{id:data.id,value:data.value});
 };"""
-    primary = window("main", "Dispatch work", '<h1>Dispatch work</h1>'
+    primary = window("main", "Dispatch work", '<h1>Dispatch work</h1>' + phase_controls +
                      '<p id="wave">Waiting for work</p><div id="queue"></div>'
                      + work_template, work_js)
     alert_js = """const cards = document.getElementById('alerts');
+window.resetStimuli=()=>cards.replaceChildren();
 window.publishStimulus = data=>{
   const old=[...cards.children].find(x=>x.dataset.alert===data.id);
   if(old) old.remove();
@@ -487,4 +510,11 @@ INDEX = {question: (dimension, build) for dimension, group in CATALOG.items()
 
 
 def generate(question, difficulty, seed):
-    return INDEX[question][1](Random(seed), LEVELS.index(difficulty))
+    dimension, build = INDEX[question]
+    level = LEVELS.index(difficulty)
+    official = build(Random(seed), level)
+    if dimension not in ("realtime", "asynchronous"):
+        return official
+    practice = build(Random(f"practice:{seed}"), level)
+    parameters = {key: practice.fixture[key] for key in ("canvas", "schedule") if key in practice.fixture}
+    return Instance(official.prompt, official.fixture | {"practice": parameters}, official.truth)

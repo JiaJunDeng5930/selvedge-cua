@@ -8,9 +8,11 @@ time calibration. The [task instructions](TASKS.md) describe each question.
 The harness writes a seeded task instance, opens the fixture, records native
 application evidence, and scores it. Use a fresh ordinary **local Codex chat**
 with the installed Selvedge plug-in to do a task. The runner does not start
-Codex or make model calls. The fixture displays Begin after its task windows
-finish loading. Pressing Begin reveals the first challenge in the same
-window and starts the fixture clock.
+Codex or make model calls. For real-time and asynchronous questions, the
+fixture opens the task windows for practice. Try the controls and restart
+practice freely. Press Begin for the single official attempt, then press
+Submit result when the window ends. For the other questions, Begin reveals
+the first challenge in the same window and starts the fixture clock.
 
 Requirements are macOS with a lit, unlocked console, Python 3.11 or later,
 Xcode command-line tools, and an ordinarily configured Selvedge installation.
@@ -54,8 +56,9 @@ python3 benchmarks/bench.py status '/absolute/path/to/run'
 python3 benchmarks/bench.py grade '/absolute/path/to/run' --close
 ```
 
-For fixed-duration tasks, wait for the fixture to reach `finished` before
-closing it. A completion task uses its application commits at the moment the
+For fixed-duration tasks, wait for the fixture to reach `submitted` before
+closing it. An attempt retired without submission scores zero. A completion
+task uses its application commits at the moment the
 evidence is frozen. It can be scored even before a final Codex message if the
 requested application output has already been recorded. Observation questions
 need a final JSON answer. The grader attempts to find the run marker in the
@@ -83,8 +86,9 @@ python3 benchmarks/bench.py --root target/cua-pilot report \
 ```
 
 A successful completion reports measured time even if no reference exists.
-Continuous and asynchronous questions score directly from their declared
-observation windows. The report shows missing cells, duplicates, reference
+For real-time and asynchronous questions, the report includes official
+quality, total time from prompt to submission, and the combined score.
+The report shows missing cells, duplicates, reference
 identity, per-question results and each dimension. It only publishes a
 Part I total for the complete planned catalog and difficulty range. Token
 counts come from Codex telemetry when available and remain diagnostic. A

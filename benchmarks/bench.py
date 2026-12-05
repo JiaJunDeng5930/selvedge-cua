@@ -19,14 +19,14 @@ import uuid
 
 from codex_log import SessionWatcher, read_trial
 from report import calibrate, render_html, summarize
-from scoring import measure
+from scoring import measure, normalized
 from tasks import CATALOG, DIMENSIONS, INDEX, LEVELS, generate
 
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent / "target" / "cua-benchmark"
 SESSIONS = Path.home() / ".codex" / "sessions"
-VERSION = 4
+VERSION = 5
 
 
 def digest(path):
@@ -189,13 +189,23 @@ def prepare(options):
         states = start_fixtures(run, instance, fixture, lease.fileno())
     state = states[0]
     pids = ", ".join(str(item["pid"]) for item in states)
+    if "practice_window" in state:
+        instructions = (
+            f"Use Start practice in window {state['practice_window']} to try the task. Restart practice as needed. "
+            "When ready, press Begin for the single official attempt. After it ends, click Submit result. "
+            "The score includes the time from receiving this prompt through submission."
+        )
+    else:
+        instructions = (
+            f"Press Begin in CUA benchmark · Start (window {state['gate_window']}) when ready. "
+            "Begin is replaced by the first challenge in the same window, and the task clock starts."
+        )
     prompt = (
         f"Benchmark run ID: {marker}\n\n"
         f"{instance.prompt}\n\n"
         f"The benchmark application PIDs are {pids}. "
-        f"Press Begin in CUA benchmark · Start (window {state['gate_window']}) when ready. "
         "Use the installed Selvedge plug-in to operate the challenge. "
-        "Begin is replaced by the first challenge in the same window, and the task clock starts."
+        f"{instructions}"
     )
     (run / "prompt.txt").write_text(prompt + "\n", encoding="utf-8")
     print(prompt)
@@ -261,11 +271,12 @@ def grade(options):
         answer = trial["answer"]
         answer_time = trial.get("ended_at")
     answer_ms = 1000 * (answer_time - start) if start is not None and answer_time is not None else None
-    observed = measure(truth, journal, answer, answer_ms)
+    delivery = (trial.get("prompt_at"), "codex_prompt") if trial else None
+    observed = measure(truth, journal, answer, answer_ms, delivery=delivery)
     result = config | {
-        "measurement": observed, "usage": trial.get("usage") if trial else None,
+        "measurement": observed, "score": normalized(observed), "usage": trial.get("usage") if trial else None,
         "codex": {"file": path, **({field: trial.get(field) for field in
-                      ("session", "turn", "context", "status", "tools")} if trial else {})},
+                      ("session", "turn", "context", "status", "tools", "prompt_at")} if trial else {})},
         "answer": answer, "answer_ms": answer_ms,
         "display": [journal.get("display_width"), journal.get("display_height")],
     }

@@ -10,9 +10,8 @@ Each question declares one observable objective. Difficulty changes an
 explicit parameter of the question. Seeds independently choose concrete data
 or geometry. Questions in the same dimension have different challenges.
 The fixture displays Begin in the first task window on a lit, unlocked macOS
-desktop. Begin reveals seed-specific task content in the same window and
-starts a native monotonic clock. Suite version 4 fixes this startup behavior,
-so benchmark comparisons use matching suite versions.
+desktop. Begin presents the official instance in the same window and starts
+a native monotonic clock. Benchmark comparisons use matching suite versions.
 A normal local Codex chat can act through the installed Selvedge plug-in.
 The harness never starts Codex or invokes a model. A reference operator can
 drive the same fixture. The scoring contract is based on task evidence
@@ -45,7 +44,21 @@ level in a published comparison. A fixture acceptance script can use verifier
 data to exercise a judge. Such a run supplies no evidence about difficulty or
 participant performance.
 
-**Sustained questions.** The fixture measures a declared interval from Begin.
+**Sustained questions.** The real-time and asynchronous questions have an
+open-ended practice phase. The task windows and controls are available before
+the official clock starts. The participant can observe, act, see the results
+in the application, and restart practice as many times as needed. Practice
+uses a separate deterministic draw at the same difficulty. Both tools get
+the same practice instance and the same official instance for a given seed.
+
+Begin starts the sole official attempt. It resets the canvas, held input and
+event queue. Practice events and samples are excluded from the official
+journal. The official instance runs for 15 seconds in real-time questions
+and 25 seconds in asynchronous questions. When the window ends, official
+evidence is frozen and the application enables Submit result. The first
+submission ends the total-time measurement. Further input cannot change the
+result.
+
 Pointer and steering tasks score the proportion of that interval within the
 requested error bound. Interception scores the fraction of target passages
 hit. The fixture samples target state and received input independently of
@@ -60,6 +73,21 @@ Higher levels bunch more alerts inside a shorter time span. A response
 must match the event's ID, owning window, requested action and current
 revision. Each event counts once, with enough time for a response before
 the measurement interval ends. Stale revisions cannot earn credit.
+
+Let `Q` be that official quality ratio, `D` the fixed official duration, and
+`T` the total time from delivery of the task prompt to Submit result. A local
+manual run starts `T` when the practice surface is shown. Report the timing
+source with each result. A Codex run uses the prompt timestamp for the time
+before Begin and the fixture's monotonic clock from Begin to submission.
+The final score is `100 × Q × D / T`. For example, 80% quality on a 15-second
+question scores 40 with 30 seconds total and 20 with 60 seconds total. Practice
+and time spent submitting both count toward `T`. A retired attempt without
+submission scores zero. Fixture failures, missing evidence from a finished
+official window and invalid timing evidence are unmeasured. Report `Q`, `D`
+and `T` independently of the combined score.
+
+Suite version 5 applies this rule to these six questions. The other twelve
+questions retain the existing reference-time scoring rule.
 
 **Aggregation.** Average seeds and repeats within each difficulty, difficulty
 cells within each question, questions within each dimension, and finally the

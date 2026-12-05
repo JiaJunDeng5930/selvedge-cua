@@ -91,10 +91,13 @@ def summarize(rows, plan, reference=None):
                 usages = [row["usage"] for row in recorded]
                 scored = len(recorded) == len(wanted)
                 calibrated = INDEX[task][0] in {"realtime", "asynchronous"} or reference_time is not None
+                submissions = [row[2] for row in results if row[2]["status"] == "measured"]
                 cells.append({
                     "task": task, "level": level, "measured": len(recorded), "expected": len(wanted),
                     "score": complete_mean(normalized_values) if scored and calibrated else None,
                     "reference_ms": reference_time, "runs": results,
+                    "mean_official_quality": mean(item["quality"] for item in submissions) if submissions else None,
+                    "mean_total_ms": mean(item["total_ms"] for item in submissions) if submissions else None,
                     "mean_tokens": mean(usage["total_tokens"] for usage in usages)
                     if scored and all(usage and usage["complete"] for usage in usages) else None,
                 })
@@ -156,9 +159,13 @@ def render_html(report):
         rows += (f'<tr><th>{name}</th>{values}<td>{display(entry["plan_score"])}</td>'
                  f'<td>{display(entry["mean_tokens"])}</td></tr>')
         for cell in entry["cells"]:
+            quality = cell["mean_official_quality"]
+            time = cell["mean_total_ms"]
             cells += (
                 f'<tr><td>{name}</td><th>{escape(cell["task"])}</th><td>{escape(cell["level"])}</td>'
                 f'<td>{cell["measured"]}/{cell["expected"]}</td><td>{display(cell["score"])}</td>'
+                f'<td>{display(100 * quality if quality is not None else None)}</td>'
+                f'<td>{display(time / 1000 if time is not None else None)}</td>'
                 f'<td>{display(cell["mean_tokens"])}</td></tr>'
             )
     reference = escape(report["reference_sha256"] or "No frozen timing reference")
@@ -185,6 +192,7 @@ thead{{background:#e4eee8}} .table{{overflow-x:auto}} code{{overflow-wrap:anywhe
 {frontier_summary}
 <h2>Difficulty cells</h2>
 <div class="table"><table><thead><tr><th>Configuration</th><th>Question</th><th>Level</th>
-<th>Measured</th><th>Score</th><th>Mean tokens</th></tr></thead><tbody>{cells}</tbody></table></div>
+<th>Measured</th><th>Score</th><th>Mean official quality (%)</th><th>Mean total time (s)</th>
+<th>Mean tokens</th></tr></thead><tbody>{cells}</tbody></table></div>
 </html>
 """

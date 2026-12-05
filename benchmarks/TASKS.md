@@ -27,6 +27,7 @@ go through the visible interface.
 | `route-requests` | Read the routing rule and intake records. Commit the exact record set in each destination. |
 
 For timing calibration, collect at least three correct reference runs per
-completion cell. The median sets that cell's normalization point. Real-time
-and asynchronous tasks use their own fixed observation windows and do not
-require reference completion times.
+completion cell. The median sets that cell's normalization point. For real-time
+and asynchronous questions, practice the interaction first, start the official
+window with Begin, and click Submit result when it ends. These questions use
+official quality and total elapsed time directly.
