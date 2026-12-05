@@ -8,9 +8,9 @@ time calibration. The [task instructions](TASKS.md) describe each question.
 The harness writes a seeded task instance, opens the fixture, records native
 application evidence, and scores it. Use a fresh ordinary **local Codex chat**
 with the installed Selvedge plug-in to do a task. The runner does not start
-Codex or make model calls. The fixture reports a ready Begin window after its
-task windows finish loading. Pressing Begin reveals the task and starts the
-fixture clock.
+Codex or make model calls. The fixture displays Begin after its task windows
+finish loading. Pressing Begin reveals the first challenge in the same
+window and starts the fixture clock.
 
 Requirements are macOS with a lit, unlocked console, Python 3.11 or later,
 Xcode command-line tools, and an ordinarily configured Selvedge installation.

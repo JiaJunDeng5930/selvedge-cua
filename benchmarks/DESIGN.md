@@ -9,8 +9,10 @@ benchmark. This implementation covers the controlled benchmark.
 Each question declares one observable objective. Difficulty changes an
 explicit parameter of the question. Seeds independently choose concrete data
 or geometry. Questions in the same dimension have different challenges.
-The fixture opens a Begin panel on a lit, unlocked macOS desktop. Begin
-reveals seed-specific task content and starts a native monotonic clock.
+The fixture displays Begin in the first task window on a lit, unlocked macOS
+desktop. Begin reveals seed-specific task content in the same window and
+starts a native monotonic clock. Suite version 4 fixes this startup behavior,
+so benchmark comparisons use matching suite versions.
 A normal local Codex chat can act through the installed Selvedge plug-in.
 The harness never starts Codex or invokes a model. A reference operator can
 drive the same fixture. The scoring contract is based on task evidence

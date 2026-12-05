@@ -26,7 +26,7 @@ from tasks import CATALOG, DIMENSIONS, INDEX, LEVELS, generate
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent / "target" / "cua-benchmark"
 SESSIONS = Path.home() / ".codex" / "sessions"
-VERSION = 3
+VERSION = 4
 
 
 def digest(path):
@@ -195,7 +195,7 @@ def prepare(options):
         f"The benchmark application PIDs are {pids}. "
         f"Press Begin in CUA benchmark · Start (window {state['gate_window']}) when ready. "
         "Use the installed Selvedge plug-in to operate the challenge. "
-        "The fixture will reveal the task windows after Begin."
+        "Begin is replaced by the first challenge in the same window, and the task clock starts."
     )
     (run / "prompt.txt").write_text(prompt + "\n", encoding="utf-8")
     print(prompt)

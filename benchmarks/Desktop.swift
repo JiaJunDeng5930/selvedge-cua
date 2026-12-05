@@ -91,9 +91,7 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     var pages: [String: WKWebView] = [:]
     var readyPages = Set<String>()
     var reachable = Set<String>()
-    var gate: NSWindow?
-    var gateLabel: NSTextField?
-    var beginButton: NSButton?
+    var entry: (window: NSWindow, title: String, content: NSView)?
     var surface: Surface?
     var timer: Timer?
     var scheduled = 0
@@ -129,7 +127,6 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             window.initialFirstResponder = surface
             windows["canvas"] = window
             self.surface = surface
-            if specification.mode != "keys" { window.orderFrontRegardless() }
         }
         for (index, specification) in (plan.windows ?? []).enumerated() {
             let window = makeWindow(specification.title, index: index,
@@ -158,17 +155,26 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             save()
             return
         }
-        let window = makeWindow("CUA benchmark · Start", index: 0, width: 405, height: 130)
+        let firstPage = plan.windows?.first { !$0.hidden }
+        let firstWindow = windows["canvas"] ?? firstPage.flatMap { windows[$0.id] }
+        guard let window = firstWindow, let content = window.contentView else {
+            error = "The benchmark has no initial task window."
+            status = "error"
+            save()
+            return
+        }
+        entry = (window, window.title, content)
+        let panel = NSView(frame: content.bounds)
         let label = NSTextField(labelWithString: "The task starts when you press Begin.")
-        label.frame = NSRect(x: 24, y: 76, width: 355, height: 26)
-        window.contentView!.addSubview(label)
+        label.frame = NSRect(x: 24, y: panel.bounds.height - 52, width: 355, height: 26)
+        panel.addSubview(label)
         let button = NSButton(title: "Begin", target: self, action: #selector(begin))
-        button.frame = NSRect(x: 24, y: 28, width: 118, height: 34)
-        window.contentView!.addSubview(button)
+        button.frame = NSRect(x: 24, y: panel.bounds.height - 100, width: 118, height: 34)
+        panel.addSubview(button)
+        window.title = "CUA benchmark · Start"
+        window.contentView = panel
+        window.initialFirstResponder = button
         window.orderFrontRegardless()
-        gate = window
-        gateLabel = label
-        beginButton = button
         status = "ready"
         save()
     }
@@ -181,6 +187,7 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
 
     @objc func begin() {
         guard status == "ready", plan.follow_clock == nil else { return }
+        revealTaskWindows()
         let clock = StartClock(epoch: Date().timeIntervalSince1970,
                                origin: DispatchTime.now().uptimeNanoseconds)
         if let path = plan.publish_clock {
@@ -193,21 +200,24 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         epoch = clock.epoch
         origin = clock.origin
         status = "running"
-        gateLabel?.stringValue = "Task started. Open its challenge windows."
-        beginButton?.isEnabled = false
-        for spec in plan.windows ?? [] where !spec.hidden { show(spec.id) }
-        if surface != nil {
-            if windows["canvas"]?.isVisible == true { reachable.insert("canvas") }
-            else { show("canvas") }
-            if let window = windows["canvas"],
-               plan.canvas?.mode == "keys" || plan.canvas?.mode == "steering" {
-                window.makeKeyAndOrderFront(nil)
-                window.makeFirstResponder(surface)
-            }
-            surface?.needsDisplay = true
-        }
+        surface?.needsDisplay = true
         if let surface, plan.duration != nil { surface.sample(at: 0) }
         save()
+    }
+
+    func revealTaskWindows() {
+        if let entry {
+            // Replace Begin in the same window so the observer keeps its target.
+            entry.window.contentView = entry.content
+            entry.window.title = entry.title
+            entry.window.initialFirstResponder = surface
+        }
+        for spec in plan.windows ?? [] where !spec.hidden { show(spec.id) }
+        if surface != nil { show("canvas") }
+        if let entry {
+            entry.window.makeKeyAndOrderFront(nil)
+            if let surface { entry.window.makeFirstResponder(surface) }
+        }
     }
 
     func show(_ id: String) {
@@ -250,6 +260,7 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         if status == "ready", let path = plan.follow_clock,
            let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
            let clock = try? JSONDecoder().decode(StartClock.self, from: data) {
+            revealTaskWindows()
             start(clock)
         }
         guard status == "running" else { return }
@@ -285,7 +296,7 @@ final class Fixture: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             "windows": windows.mapValues { $0.windowNumber }, "elapsed_ms": elapsed(),
             "display_width": screen.width, "display_height": screen.height,
         ]
-        if let gate { result["gate_window"] = gate.windowNumber }
+        if let entry { result["gate_window"] = entry.window.windowNumber }
         if let epoch { result["started_at"] = epoch }
         if let error { result["error"] = error }
         writeJSON(result, journal)
