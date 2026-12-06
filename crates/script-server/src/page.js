@@ -4,7 +4,7 @@
     windows,
     perform,
     makeWait,
-    [choose, detachedMenuFor],
+    [choose, detachedMenuFor, requiresObservation],
     readWindowText,
     makeFilePanel,
 ) => {
@@ -252,10 +252,20 @@
             throw Error("Use {reveal:true} to allow raising a window that only exposes its frame");
         return options;
     }
-    async function document(windowId, options) {
+    async function document(windowId, options, includeTargets = false) {
         const observed = await readyView(windowId, options);
-        if (observed.page.unavailable || observed.content) return observed.page;
         const page = observed.page;
+        if (page.unavailable) return page;
+        if (observed.content) {
+            if (includeTargets) {
+                page.controls = observed.controls.map(({ info, n }) =>
+                    !info.disabled && !info.secure && n.actions?.length
+                        ? { ...info, target: n.target }
+                        : info,
+                );
+            }
+            return page;
+        }
         page.controlsUnavailable = true;
         if (observed.complete && observed.raise && !options?.reveal) page.revealAvailable = true;
         try {
@@ -270,7 +280,7 @@
     }
     async function page(scope, options = {}) {
         const settings = documentOptions(options);
-        return document((await resolve(scope, false))[0], settings);
+        return document((await resolve(scope, false))[0], settings, true);
     }
     async function pages(scope, options = {}) {
         const settings = documentOptions(options);
@@ -368,10 +378,6 @@
         return s.value
             ? info.value === true || info.value === 1 || info.value === "1"
             : info.value === false || info.value === 0 || info.value === "0";
-    }
-    // Ignore transient disabled states and target epochs while waiting for navigation.
-    function signature(v) {
-        return JSON.stringify([v.text, v.controls.map(({ info }) => [info.role, info.name, info.value])]);
     }
     function contains(v, needle) {
         return v.text.includes(needle) || v.controls.some(({ info }) => info.name.includes(needle));
@@ -483,7 +489,7 @@
         const [windowId] = await resolve(scope, false);
         const timing = { reveal: options.reveal, timeoutMs, intervalMs };
         if (readOnly) {
-            const page = await document(windowId, timing);
+            const page = await document(windowId, timing, true);
             return { status: page.unavailable ? "blocked" : "done", sent: 0, page };
         }
         let current = await readyView(windowId, timing),
@@ -521,13 +527,14 @@
             if (decision !== "send") return stop(decision);
             if (step.expect && step.expect.every((text) => contains(current, text)))
                 return stop("expected text already present");
-            const before = step.kind === "press" && !step.expect ? signature(current) : null;
             const send = async (command) => {
                 sent++;
                 try {
                     await perform(command);
+                    return true;
                 } catch (error) {
                     dispatchErrors.push({ step: i, error: String(error) });
+                    return false;
                 }
             };
             if (step.kind === "select") {
@@ -559,18 +566,23 @@
                 }
                 await send({ target: item.target, action: pick });
             } else {
-                await send(
+                const dispatched = await send(
                     step.kind === "fill"
                         ? { target: control.n.target, action, value: step.value }
                         : { target: control.n.target, action },
                 );
+                if (!requiresObservation(step.kind === "press", step.expect !== undefined)) {
+                    return {
+                        status: dispatched ? "dispatched" : "dispatchError",
+                        step: i,
+                        sent,
+                        ...diagnostics(),
+                    };
+                }
             }
             const observed = await poll({ windowId, timeoutMs, intervalMs }, (v) => {
                 if (!v.complete) return false;
-                if (step.kind === "press")
-                    return step.expect
-                        ? step.expect.every((text) => contains(v, text))
-                        : signature(v) !== before;
+                if (step.kind === "press") return step.expect.every((text) => contains(v, text));
                 const live = matches(v, step);
                 return live.length === 1 && equals(live[0].info, step);
             });

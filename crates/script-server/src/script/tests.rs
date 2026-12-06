@@ -6,9 +6,11 @@ use super::*;
 
 #[derive(Default)]
 struct DelayedUi {
-    presses: AtomicUsize,
+    dispatches: AtomicUsize,
     reads: AtomicUsize,
     sampled: Notify,
+    truncated: bool,
+    press_error: bool,
 }
 
 impl Desktop for DelayedUi {
@@ -24,21 +26,44 @@ impl Desktop for DelayedUi {
         _: CancellationToken,
     ) -> Result<Response, OperationError> {
         let value = match operation {
-            Operation::Pointer | Operation::PerformUiAction => {
-                self.presses.fetch_add(1, Ordering::Relaxed);
+            Operation::Pointer => {
+                self.dispatches.fetch_add(1, Ordering::Relaxed);
+                Value::Null
+            }
+            Operation::PerformUiAction => {
+                self.dispatches.fetch_add(1, Ordering::Relaxed);
+                if self.truncated {
+                    assert_eq!(
+                        options,
+                        json!({"target":"ax-filter","action":"AXSetValue","value":"Game Performance"})
+                    );
+                } else if self.press_error {
+                    return Err("AXPress returned an error".into());
+                }
                 Value::Null
             }
             Operation::ReadUi => {
                 assert_eq!(options["windowId"], 7);
                 let read = self.reads.fetch_add(1, Ordering::Relaxed) + 1;
-                let changed = self.presses.load(Ordering::Relaxed) != 0 && read >= 3;
+                let dispatched = self.dispatches.load(Ordering::Relaxed) != 0;
+                let changed = dispatched && read >= 3;
                 self.sampled.notify_one();
                 if options["fields"] == json!(["title"]) {
                     json!({"read":read,"window":{"title": if changed { "2/5" } else { "1/5" }}})
                 } else {
-                    json!({"pid":1,"truncated":false,"windowInput":{"status":"ready","windowId":7},
-                        "window":{"role":"AXWindow","children":[{"role":"AXButton","target":"ax-1",
-                            "title":"Next","actions":["AXPress"]}]}})
+                    let mut children = vec![
+                        json!({"role":"AXStaticText","title":if changed { "Ready" } else { "Start" }}),
+                        json!({"role":"AXButton","target":"ax-1","title":"Next","actions":["AXPress"]}),
+                    ];
+                    if self.truncated {
+                        let value = if dispatched { "Game Performance" } else { "" };
+                        children.push(
+                            json!({"role":"AXTextField","target":"ax-filter","title":"Filter",
+                            "value":value,"actions":["AXSetValue"]}),
+                        );
+                    }
+                    json!({"pid":1,"truncated":self.truncated,"windowInput":{"status":"ready","windowId":7},
+                        "window":{"role":"AXWindow","childCount":children.len(),"children":children}})
                 }
             }
             unexpected => panic!("Unexpected desktop operation {unexpected:?}"),
@@ -52,6 +77,93 @@ impl Desktop for DelayedUi {
     async fn finish_run(&self, _: bool) -> Result<(), String> {
         Ok(())
     }
+}
+
+#[tokio::test]
+async fn a_control_on_a_truncated_page_can_be_used_directly() {
+    let script = r#"
+        const page = await ui.page(7);
+        const filter = page.controls.find(control => control.name === "Filter");
+        await performUIAction({target:filter.target,action:"AXSetValue",value:"Game Performance"});
+        const [overview] = await ui.pages(7);
+        return [page.truncated, filter, overview.controls.find(control => control.name === "Filter")];
+    "#;
+    let result = execute(
+        Arc::new(DelayedUi {
+            truncated: true,
+            ..Default::default()
+        }),
+        script.into(),
+        Value::Null,
+        Default::default(),
+        CancellationToken::new(),
+    )
+    .await
+    .result
+    .unwrap();
+    assert_eq!(
+        result,
+        json!([
+            true,
+            {"name":"Filter","role":"AXTextField","target":"ax-filter","value":""},
+            {"name":"Filter","role":"AXTextField","value":"Game Performance"}
+        ])
+    );
+}
+
+#[tokio::test]
+async fn press_without_expectation_ends_batch_after_dispatch() {
+    for press_error in [false, true] {
+        let desktop = Arc::new(DelayedUi {
+            press_error,
+            ..Default::default()
+        });
+        let result = execute(
+            Arc::clone(&desktop),
+            r#"return await ui.act(7,[{press:"Next"},{press:"Next"}]);"#.into(),
+            Value::Null,
+            Default::default(),
+            CancellationToken::new(),
+        )
+        .await
+        .result
+        .unwrap();
+        if press_error {
+            assert_eq!(result["status"], "dispatchError");
+            assert_eq!(result["step"], 0);
+            assert_eq!(result["sent"], 1);
+            assert!(
+                result["dispatchErrors"][0]["error"]
+                    .as_str()
+                    .unwrap()
+                    .contains("AXPress returned an error")
+            );
+            assert!(result.get("page").is_none());
+        } else {
+            assert_eq!(result, json!({"status":"dispatched","step":0,"sent":1}));
+        }
+        assert_eq!(desktop.reads.load(Ordering::Relaxed), 1);
+        assert_eq!(desktop.dispatches.load(Ordering::Relaxed), 1);
+    }
+}
+
+#[tokio::test]
+async fn press_with_expectation_observes_the_result_before_continuing() {
+    let desktop = Arc::new(DelayedUi::default());
+    let result = execute(
+        Arc::clone(&desktop),
+        r#"return await ui.act(7,[{press:"Next",expect:"Ready"},{press:"Next"}],{intervalMs:20});"#
+            .into(),
+        Value::Null,
+        Default::default(),
+        CancellationToken::new(),
+    )
+    .await
+    .result
+    .unwrap();
+    assert_eq!(result, json!({"status":"dispatched","step":1,"sent":2}));
+    assert_eq!(desktop.reads.load(Ordering::Relaxed), 3);
+    assert_eq!(desktop.dispatches.load(Ordering::Relaxed), 2);
 }
 
 #[tokio::test]
@@ -76,7 +188,7 @@ async fn wait_for_ui_observes_delayed_change_without_posting_another_click() {
         result,
         json!({"status":"matched","ui":{"read":3,"window":{"title":"2/5"}}})
     );
-    assert_eq!(desktop.presses.load(Ordering::Relaxed), 1);
+    assert_eq!(desktop.dispatches.load(Ordering::Relaxed), 1);
 }
 
 #[tokio::test]
@@ -132,7 +244,7 @@ async fn flow_posts_once_and_returns_the_last_view_when_the_app_does_not_advance
             "Next"
         ])
     );
-    assert_eq!(desktop.presses.load(Ordering::Relaxed), 1);
+    assert_eq!(desktop.dispatches.load(Ordering::Relaxed), 1);
 }
 
 #[tokio::test]

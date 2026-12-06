@@ -127,6 +127,16 @@ Proof.
     intros; apply N.eqb_eq in O; intuition.
 Qed.
 
+(* A press can close or replace its window. Without an explicit expectation,
+   its result is the dispatch receipt and the caller chooses what to observe. *)
+Definition named_action_requires_observation (press has_expectation : bool) : bool :=
+  negb press || has_expectation.
+
+Theorem named_action_requires_observation_contract press has_expectation :
+  named_action_requires_observation press has_expectation = false <->
+    press = true /\ has_expectation = false.
+Proof. destruct press, has_expectation; simpl; intuition discriminate. Qed.
+
 Definition editor_value_dispatch (web focused cancelled : bool) : bool :=
   negb cancelled && (negb web || focused).
 Theorem web_value_requires_live_focus focused cancelled :

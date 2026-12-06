@@ -130,6 +130,16 @@ pub fn named_action_for(
     }
 }
 
+pub fn named_action_requires_observation(press: bool, has_expectation: bool) -> bool {
+    matches!(
+        accessibility_rules::named_action_requires_observation(
+            boolean(press),
+            boolean(has_expectation),
+        ),
+        Bool::True
+    )
+}
+
 pub fn editor_value_dispatch(web: bool, focused: bool, cancelled: bool) -> bool {
     matches!(
         accessibility_rules::editor_value_dispatch(

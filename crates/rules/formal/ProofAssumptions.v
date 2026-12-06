@@ -29,6 +29,7 @@ Print Assumptions flow_dispatch_contract.
 Print Assumptions script_library_fits_contract.
 Print Assumptions child_page_end_contract.
 Print Assumptions sends_named_action_only_on_unique_live_control.
+Print Assumptions named_action_requires_observation_contract.
 Print Assumptions web_value_requires_live_focus.
 Print Assumptions pack_images_contract.
 Print Assumptions ObservationRules.small_overview_includes_all.

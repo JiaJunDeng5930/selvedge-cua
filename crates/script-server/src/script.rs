@@ -510,6 +510,10 @@ fn bind<'js, D: Desktop>(
                 ctx.clone(),
                 selvedge_rules::accessibility::detached_menu_for,
             )?,
+            Function::new(
+                ctx.clone(),
+                selvedge_rules::accessibility::named_action_requires_observation,
+            )?,
         ],
         globals.get::<_, Function>("readWindowText")?,
         ctx.eval::<Function, _>(include_str!("file-panel.js"))?,

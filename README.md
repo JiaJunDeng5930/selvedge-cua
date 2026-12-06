@@ -7,9 +7,11 @@ body in embedded QuickJS and returns JSON and any captured PNGs.
 ## Work with a window
 
 For prose, forms and cross-window work, start with `return await ui.pages({pid})`.
-Read the text and labels together. Then use `ui.act(windowId, steps)` to enter
-known values and verify changes. An exact window title also works when several
-windows belong to the same app.
+Use `ui.page(windowId)` for one window and pass an observed control's `target`
+to `performUIAction`. Use `ui.act(windowId, steps)` to enter known values and
+verify changes. A press without `expect` returns a dispatch receipt and ends
+the batch. An exact window title also works when several windows belong to the
+same app.
 
 For lists or structural inspection, use `return await ui.inspect({windowId})`. A large
 window returns a role outline, examples and an immutable snapshot you can query again. A list
