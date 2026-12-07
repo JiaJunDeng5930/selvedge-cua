@@ -1345,6 +1345,9 @@ End Continuation.
     with comparable physical input, and checks the target result. *)
 Section Background.
   Context {App Focus Point Key Text : Type}.
+  (* BackgroundDisplayRules formalizes admission to a distinct display.
+     Its compositor observations are a sufficient test for considering a
+     move. They are not a substitute for the human observation below. *)
   Record HumanObservation := {
     foreground_app : App;
     focus_target : option Focus;

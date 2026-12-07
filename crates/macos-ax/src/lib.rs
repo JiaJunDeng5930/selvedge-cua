@@ -84,6 +84,7 @@ pub fn read_element(options: &Value) -> Result<Value, String> {
         let retained = accessibility.target(target)?;
         let element = retained.element.clone();
         let application = retained.application.clone();
+        let window_id = retained.window_id;
         let pid = application.processIdentifier();
         let mut read = TreeRead::new(
             application,
@@ -99,6 +100,9 @@ pub fn read_element(options: &Value) -> Result<Value, String> {
             let root = read.tree(element, 0).map_err(|error| error.to_string())?;
             json!({ "pid": pid, "root": root, "truncated": read.truncated })
         };
+        for target in read.targets.values_mut() {
+            target.window_id = window_id;
+        }
         let targets = read.targets;
         accessibility.retain_targets(targets);
         Ok(result)
@@ -201,6 +205,37 @@ fn open_selected_panel_row(
         return Err("The panel selection changed before confirmation".into());
     }
     Ok(native::perform_action(button, "AXPress").err())
+}
+
+/// Destination of a retained reference, scoped to its observed window when known.
+pub fn action_destination(target: &str) -> Result<(InputProcess, Option<u32>), String> {
+    let target = Target::parse(target)?;
+    submit(move |accessibility| {
+        let retained = accessibility.target(target)?;
+        Ok((
+            input_process(retained.application.processIdentifier())?,
+            retained.window_id,
+        ))
+    })
+}
+
+/// Resolve the same window that a new process-directed keyboard plan would use.
+pub fn keyboard_window(pid: i32) -> Option<u32> {
+    submit(move |_| {
+        let app = native::application(pid);
+        let Some(window) = current_window(&app).map_err(|error| error.to_string())? else {
+            return Ok(None);
+        };
+        let attributes = Attributes::new(|name| matches!(name, "position" | "size" | "title"));
+        let observed = attributes
+            .read(&window)
+            .map_err(|error| error.to_string())?;
+        let matched =
+            WindowInfo::list().and_then(|windows| window_id::find(&windows, pid, &observed).id());
+        Ok(matched)
+    })
+    .ok()
+    .flatten()
 }
 
 pub fn perform_ui_action_cancellable(
@@ -533,6 +568,7 @@ struct RetainedTarget {
     // reused after app termination does not validate a stale target.
     application: Retained<NSRunningApplication>,
     element: Element,
+    window_id: Option<u32>,
 }
 
 impl RetainedTarget {
@@ -671,11 +707,6 @@ impl Accessibility {
             .transpose()
             .map_err(|error| error.to_string())?
             .flatten();
-        let mut focused = focused
-            .map(|focused| read.describe(focused, false))
-            .transpose()
-            .map_err(|error| error.to_string())?
-            .flatten();
         if let Some(Value::Object(window)) = &mut window {
             let windows = WindowInfo::list().ok_or("macOS did not provide a window list")?;
             window_input = window_id::find(&windows, pid, window);
@@ -695,6 +726,24 @@ impl Accessibility {
                     window.remove(field);
                 }
             }
+        }
+        for target in read.targets.values_mut() {
+            target.window_id = window_input.id();
+        }
+        let mut focused = focused
+            .map(|focused| read.describe(focused, false))
+            .transpose()
+            .map_err(|error| error.to_string())?
+            .flatten();
+        if let Some(id) = requested
+            && let Some(name) = focused
+                .as_ref()
+                .and_then(|node| node.get("target"))
+                .and_then(Value::as_str)
+            && let Ok(target) = Target::parse(name)
+            && let Some(target) = read.targets.get_mut(&target)
+        {
+            target.window_id = Some(id);
         }
         // DEFENSE: The selected AX window can move or disappear while its tree is read.
         if let Some(id) = requested
@@ -783,10 +832,11 @@ fn exact_window(
         };
         let matched = window_id::find(windows, pid, &fields);
         if matched.id() == Some(id) {
-            if selected.is_some() {
+            if selected.is_some() || matches!(status, WindowInput::Ambiguous) {
                 status = WindowInput::Ambiguous;
                 break;
             }
+            status = matched;
             selected = Some(element);
         } else if matches!(matched, WindowInput::Ambiguous)
             && window_id::may_match(windows, pid, id, &fields)
@@ -918,6 +968,7 @@ impl<'a> TreeRead<'a> {
             RetainedTarget {
                 application: self.application.clone(),
                 element,
+                window_id: None,
             },
         );
         node.insert("target".into(), json!(target.name()));

@@ -1,7 +1,7 @@
 //! Input dispatch is serialized across scripts, while observation may read a
 //! snapshot between events. The mutex pairs each native send with its Rocq
 //! acknowledgement. It is released during timed waits.
-use crate::locked_use::DesktopPermission;
+use crate::{background_display::Placement, locked_use::DesktopPermission};
 use selvedge_macos_ax::{self as ax, InputProcess, InputWindow, InputWindowError};
 use selvedge_macos_input::{self as native, Point, WindowRoute};
 use selvedge_rules::input::{Change, Held, State};
@@ -43,6 +43,7 @@ struct DispatchState {
 struct Target {
     process: InputProcess,
     window: Option<InputWindow>,
+    offset: (f64, f64),
 }
 
 impl Target {
@@ -51,6 +52,7 @@ impl Target {
         Ok(Self {
             process: window.process(),
             window: Some(window),
+            offset: (0.0, 0.0),
         })
     }
 
@@ -63,6 +65,7 @@ impl Target {
         Ok(Self {
             process: ax::input_process(pid)?,
             window: None,
+            offset: (0.0, 0.0),
         })
     }
 }
@@ -148,6 +151,41 @@ struct ScrollEvent {
     dy: i32,
 }
 
+impl Pointer {
+    pub fn placement_window(&self) -> Option<(u32, (f64, f64))> {
+        let first = self.samples.first()?;
+        self.window_id
+            .filter(|_| {
+                self.samples.len() <= MAX_STEPS
+                    && self.buttons.iter().all(|button| *button <= 31)
+                    && self
+                        .samples
+                        .iter()
+                        .all(|p| valid_point(p.x, p.y) && offset(p.at_ms).is_ok())
+            })
+            .map(|id| (id, (first.x, first.y)))
+    }
+}
+
+impl Scroll {
+    pub fn placement_window(&self) -> Option<(u32, (f64, f64))> {
+        self.window_id
+            .filter(|_| valid_point(self.x, self.y) && (1..=MAX_STEPS).contains(&self.events.len()))
+            .map(|id| (id, (self.x, self.y)))
+    }
+}
+
+impl Keyboard {
+    pub fn placement_pid(&self) -> Option<i32> {
+        self.pid
+            .filter(|_| (1..=MAX_STEPS).contains(&self.events.len()))
+    }
+}
+
+fn valid_point(x: f64, y: f64) -> bool {
+    x.is_finite() && y.is_finite()
+}
+
 impl Input {
     pub fn new(requires_permission: bool) -> Self {
         let input = Self::default();
@@ -157,6 +195,10 @@ impl Input {
 
     pub fn snapshot(&self) -> Value {
         self.state().snapshot()
+    }
+
+    pub fn has_held_input(&self) -> bool {
+        self.state().rules.held().next().is_some()
     }
 
     pub fn observation_epoch(&self) -> Option<u64> {
@@ -170,6 +212,7 @@ impl Input {
         clock: Instant,
         cancel: CancellationToken,
         permission: &DesktopPermission,
+        placement: Option<Placement>,
     ) -> Result<Value, OperationError> {
         let _dispatch = self.dispatch.lock().await;
         if plan.samples.len() > MAX_STEPS {
@@ -181,7 +224,7 @@ impl Input {
             return Err("Mouse button codes range from 0 to 31".into());
         }
 
-        let target = if plan.samples.is_empty() && plan.window_id.is_none() {
+        let mut target = if plan.samples.is_empty() && plan.window_id.is_none() {
             None
         } else {
             Some(self.window_target(plan.window_id, plan.operation)?)
@@ -189,14 +232,27 @@ impl Input {
         let mut positions = plan.samples.into_iter();
         let mut steps = Vec::new();
         if let Some(first) = positions.next() {
-            let start = point(first.x, first.y)?;
+            let target = target.as_mut().expect("a trajectory has a target");
+            if let Some(placement) = placement
+                && target.offset == (0.0, 0.0)
+            {
+                target.offset = placement.offset_from(first.x, first.y);
+            }
+            let (dx, dy) = target.offset;
+            let start = point(first.x + dx, first.y + dy)?;
             let dragging = self
                 .state()
                 .rules
                 .held()
                 .any(|held| matches!(held, Held::Mouse(_)));
-            if !dragging && !target.expect("a trajectory has a target").contains(start) {
-                return Err("Pointer start lies outside the target window".into());
+            if !dragging && !target.contains(start) {
+                return Err(format!(
+                    "Pointer start lies outside the target window at ({}, {}) with bounds {:?}",
+                    start.x,
+                    start.y,
+                    target.window.map(|window| window.bounds())
+                )
+                .into());
             }
             let start_offset = offset(first.at_ms)?;
             steps.push(Step {
@@ -216,7 +272,7 @@ impl Input {
             for sample in positions {
                 steps.push(Step {
                     offset: offset(sample.at_ms)?,
-                    event: Event::Move(point(sample.x, sample.y)?),
+                    event: Event::Move(point(sample.x + dx, sample.y + dy)?),
                 });
             }
         } else if !plan.buttons.is_empty() {
@@ -289,13 +345,20 @@ impl Input {
         clock: Instant,
         cancel: CancellationToken,
         permission: &DesktopPermission,
+        placement: Option<Placement>,
     ) -> Result<Value, OperationError> {
         let _dispatch = self.dispatch.lock().await;
         if plan.events.is_empty() || plan.events.len() > MAX_STEPS {
             return Err(format!("Scroll requires between 1 and {MAX_STEPS} events").into());
         }
         let target = self.window_target(plan.window_id, plan.operation)?;
-        let at = point(plan.x, plan.y)?;
+        let requested = point(plan.x, plan.y)?;
+        let at = if target.contains(requested) {
+            requested
+        } else {
+            let (dx, dy) = placement.map_or(target.offset, |p| p.offset_from(plan.x, plan.y));
+            point(plan.x + dx, plan.y + dy)?
+        };
         if !target.contains(at) {
             return Err("Scroll point lies outside the target window".into());
         }
@@ -475,6 +538,26 @@ impl Input {
         let result = operation.await;
         self.state().dispatch_epoch += 1;
         result
+    }
+
+    pub async fn release_for_takeover(
+        &self,
+        pid: Option<i32>,
+        clock: Instant,
+        permission: &DesktopPermission,
+    ) -> Result<(), String> {
+        let _dispatch = self.dispatch.lock().await;
+        if pid.is_some_and(|pid| {
+            self.state()
+                .target
+                .is_none_or(|target| target.process.pid() != pid)
+        }) {
+            return Ok(());
+        }
+        let (_, released) = self.release(false, true, clock, permission).await;
+        released?;
+        self.state().rules.invalidate_held();
+        Ok(())
     }
 
     pub async fn finish_run(

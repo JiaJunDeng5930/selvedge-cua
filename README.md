@@ -190,6 +190,21 @@ among the available row and column layouts. Actual token accounting depends
 on the MCP client and model. The observation rejects if required evidence
 cannot fit within the image budget at that detail.
 
+## Automatic background display
+
+Selvedge can move an otherwise covered window to a temporary extended
+display and direct ordinary new windows from that app to the same display.
+Visible windows, including adjacent windows, stay in the user's layout.
+The display is created lazily and does not add a continuous screen recording.
+Use **Selvedge → Take Back Background Windows** in the macOS menu bar to
+return parked windows. Set the server argument `--no-background-display`
+to keep ordinary window routing. See the [script API](crates/script-server/src/run-api.md#automatic-background-display)
+for placement and recovery limits.
+
+On an authorized desktop, `python3 tests/background_display_acceptance.py
+target/debug/selvedge-cua-mcp` checks placement, input and recovery and
+reports latency with and without the feature.
+
 ## Locked Use on macOS
 
 A configured Locked Use helper can open a protected session for a script that

@@ -10,3 +10,5 @@ pub mod run;
 pub mod trajectory;
 
 include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
+
+pub mod background_display;

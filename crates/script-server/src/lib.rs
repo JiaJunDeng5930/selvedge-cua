@@ -97,6 +97,10 @@ pub trait Desktop: Send + Sync + 'static {
 
     /// Called once after every invocation whose native work has been drained.
     fn finish_run(&self, successful: bool) -> impl Future<Output = Result<(), String>> + Send;
+
+    fn shutdown(&self) -> impl Future<Output = Result<(), String>> + Send {
+        self.finish_run(false)
+    }
 }
 
 struct Server<D> {
@@ -228,7 +232,7 @@ pub async fn serve(desktop: impl Desktop) -> Result<(), Box<dyn Error + Send + S
         .waiting()
         .await;
     let _invocation = invocation.lock().await;
-    let cleanup = desktop.finish_run(false).await;
+    let cleanup = desktop.shutdown().await;
     if let QuitReason::JoinError(error) = reason? {
         return Err(error.into());
     }

@@ -1,5 +1,5 @@
 From Rocq2Rust Require Import Loader.
-Require Import InputRules Schedule ObservationRules AccessibilityRules RunRules LockedUseRequirement AudioRules.
+Require Import InputRules Schedule ObservationRules AccessibilityRules RunRules LockedUseRequirement AudioRules BackgroundDisplayRules.
 
 Rocq2Rust Export Library "rules.rs"
   InputRules.validate_plan InputRules.authorize InputRules.bind_destination InputRules.apply_transition InputRules.finish_releases InputRules.new_pointer_presses
@@ -13,4 +13,5 @@ Rocq2Rust Export Library "rules.rs"
   AccessibilityRules.named_action_requires_observation
   AudioRules.audio_available AudioRules.decide_start AudioRules.listen_duration_allowed
   AudioRules.transcript_wait_allowed AudioRules.capture_action_for
-  AudioRules.drain_transcript AudioRules.read_intent_for AudioRules.read_action_for.
+  AudioRules.drain_transcript AudioRules.read_intent_for AudioRules.read_action_for
+  BackgroundDisplayRules.start_background_placement BackgroundDisplayRules.background_access.

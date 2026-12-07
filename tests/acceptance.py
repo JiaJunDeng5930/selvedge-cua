@@ -19,9 +19,9 @@ import time
 
 
 class Client:
-    def __init__(self, binary):
+    def __init__(self, binary, arguments=()):
         self.process = subprocess.Popen(
-            [binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0
+            [binary, *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0
         )
         self.next_id = 0
         self.buffer = b""

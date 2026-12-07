@@ -11,3 +11,6 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSError", "NSString", "NSURL"] }
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["sync"] }
+
+[build-dependencies]
+cc = "1"

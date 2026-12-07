@@ -2,7 +2,8 @@
 //! observer can wait independently of the input dispatcher so a script can
 //! begin input after the first captured frame and while later frames arrive.
 use crate::{
-    input::Input,
+    background_display::{BackgroundDisplay, Placement},
+    input::{Input, Keyboard, Pointer, Scroll},
     locked_use::{DesktopPermission, LockedUse},
 };
 use selvedge_macos_audio::AudioObserver;
@@ -11,7 +12,7 @@ use selvedge_macos_screen::{self as screen, TimedFrame};
 use selvedge_script_server::{Operation, OperationError, Response};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{future::Future, num::NonZeroU32, path::PathBuf, time::Duration};
+use std::{future::Future, num::NonZeroU32, path::PathBuf, sync::Arc, time::Duration};
 use tokio::{
     sync::{Mutex, oneshot},
     task::spawn_blocking,
@@ -30,9 +31,16 @@ struct RestoreWindowOptions {
     window_id: u32,
 }
 
+enum BackgroundTarget {
+    Pointing(u32, (f64, f64)),
+    Keyboard(i32),
+    Element(String),
+}
+
 pub struct Desktop {
     clock: Instant,
-    input: Input,
+    input: Arc<Input>,
+    background: Option<Arc<BackgroundDisplay>>,
     locked_use: LockedUse,
     capture: Mutex<()>,
     audio: Option<AudioObserver>,
@@ -45,9 +53,23 @@ impl Desktop {
         permission: &DesktopPermission,
         cancel: CancellationToken,
     ) -> Result<Value, String> {
+        if let Some(pid) = self
+            .background
+            .as_ref()
+            .and_then(|background| background.parked_owner(options.window_id))
+        {
+            self.input
+                .release_for_takeover(Some(pid), self.clock, permission)
+                .await?;
+        }
         self.input
             .exclusive(async {
                 permission.check().await?;
+                if let Some(background) = self.background.clone()
+                    && !permission.managed()
+                {
+                    blocking(move || background.return_windows(Some(options.window_id))).await?;
+                }
                 let cancellation = cancel.clone();
                 let request = blocking(move || {
                     selvedge_macos_ax::request_window_restore(options.window_id, move || {
@@ -72,15 +94,69 @@ impl Desktop {
             .await
     }
 
-    pub fn new(helper: Option<PathBuf>) -> Self {
+    pub fn new(helper: Option<PathBuf>, background_display: bool) -> Self {
+        let clock = Instant::now();
+        let input = Arc::new(Input::new(helper.is_some()));
+        let background = (background_display && helper.is_none())
+            .then(|| BackgroundDisplay::new(Arc::clone(&input), clock));
         Self {
-            clock: Instant::now(),
-            input: Input::new(helper.is_some()),
+            clock,
+            input,
+            background,
             audio: selvedge_rules::audio::audio_available(helper.is_some())
                 .then(AudioObserver::default),
             locked_use: LockedUse::new(helper),
             capture: Mutex::new(()),
         }
+    }
+
+    async fn prepare_background(
+        &self,
+        target: BackgroundTarget,
+        cancel: &CancellationToken,
+    ) -> Result<Option<Placement>, String> {
+        let Some(background) = self.background.clone() else {
+            return Ok(None);
+        };
+        let capture = self.capture.try_lock().ok();
+        let capturing = capture.is_none();
+        let held = self.input.has_held_input();
+        let cancel = cancel.clone();
+        blocking(move || {
+            let anchor = match &target {
+                BackgroundTarget::Pointing(_, anchor) => Some(*anchor),
+                _ => None,
+            };
+            let destination = match target {
+                BackgroundTarget::Pointing(id, _) => selvedge_macos_ax::input_window(id)
+                    .ok()
+                    .map(|window| (window.process(), Some(id))),
+                BackgroundTarget::Keyboard(pid) => selvedge_macos_ax::input_process(pid)
+                    .ok()
+                    .map(|owner| (owner, selvedge_macos_ax::keyboard_window(pid))),
+                BackgroundTarget::Element(target) => {
+                    selvedge_macos_ax::action_destination(&target).ok()
+                }
+            };
+            if let Some(destination) = destination {
+                background.prepare(destination, anchor, held, capturing, cancel)
+            } else {
+                Ok(None)
+            }
+        })
+        .await
+    }
+
+    async fn prepare_element(
+        &self,
+        options: &Value,
+        cancel: &CancellationToken,
+    ) -> Result<(), String> {
+        if let Some(target) = options.get("target").and_then(Value::as_str) {
+            self.prepare_background(BackgroundTarget::Element(target.to_owned()), cancel)
+                .await?;
+        }
+        Ok(())
     }
 
     async fn observe(
@@ -361,6 +437,7 @@ impl selvedge_script_server::Desktop for Desktop {
                 self.input
                     .exclusive(async {
                         permission.check().await?;
+                        self.prepare_element(&options, &cancel).await?;
                         blocking(move || {
                             if cancel.is_cancelled() {
                                 return Err(
@@ -377,18 +454,37 @@ impl selvedge_script_server::Desktop for Desktop {
                     .await?
             }
             Operation::Pointer => {
+                let plan: Pointer = options_as(options)?;
+                let placement = if let Some((id, anchor)) = plan.placement_window() {
+                    self.prepare_background(BackgroundTarget::Pointing(id, anchor), &cancel)
+                        .await?
+                } else {
+                    None
+                };
                 self.input
-                    .pointer(options_as(options)?, self.clock, cancel, &permission)
+                    .pointer(plan, self.clock, cancel, &permission, placement)
                     .await?
             }
             Operation::Keyboard => {
+                let plan: Keyboard = options_as(options)?;
+                if let Some(pid) = plan.placement_pid() {
+                    self.prepare_background(BackgroundTarget::Keyboard(pid), &cancel)
+                        .await?;
+                }
                 self.input
-                    .keyboard(options_as(options)?, self.clock, cancel, &permission)
+                    .keyboard(plan, self.clock, cancel, &permission)
                     .await?
             }
             Operation::Scroll => {
+                let plan: Scroll = options_as(options)?;
+                let placement = if let Some((id, anchor)) = plan.placement_window() {
+                    self.prepare_background(BackgroundTarget::Pointing(id, anchor), &cancel)
+                        .await?
+                } else {
+                    None
+                };
                 self.input
-                    .scroll(options_as(options)?, self.clock, cancel, &permission)
+                    .scroll(plan, self.clock, cancel, &permission, placement)
                     .await?
             }
             Operation::InsertText => {
@@ -396,6 +492,7 @@ impl selvedge_script_server::Desktop for Desktop {
                 self.input
                     .exclusive(async {
                         permission.check().await?;
+                        self.prepare_element(&options, &cancel).await?;
                         if cancel.is_cancelled() {
                             return Err("Input was cancelled before dispatch".into());
                         }
@@ -419,6 +516,7 @@ impl selvedge_script_server::Desktop for Desktop {
                 self.input
                     .exclusive(async {
                         permission.check().await?;
+                        self.prepare_element(&options, &cancel).await?;
                         if cancel.is_cancelled() {
                             return Err("Input was cancelled before dispatch".into());
                         }
@@ -453,8 +551,19 @@ impl selvedge_script_server::Desktop for Desktop {
             .input
             .finish_run(successful, self.clock, &permission)
             .await;
+        let background = if let Some(background) = self.background.clone()
+            && !background.finish_ordinary_run()
+        {
+            blocking(move || {
+                background.finish_run();
+                Ok(())
+            })
+            .await
+        } else {
+            Ok(())
+        };
         let relock = self.locked_use.finish().await;
-        let errors: Vec<_> = [input, relock, audio]
+        let errors: Vec<_> = [input, background, relock, audio]
             .into_iter()
             .filter_map(Result::err)
             .collect();
@@ -463,6 +572,18 @@ impl selvedge_script_server::Desktop for Desktop {
         } else {
             Err(errors.join("; "))
         }
+    }
+
+    async fn shutdown(&self) -> Result<(), String> {
+        let result = self.finish_run(false).await;
+        if let Some(background) = self.background.clone() {
+            blocking(move || {
+                background.shutdown();
+                Ok(())
+            })
+            .await?;
+        }
+        result
     }
 }
 
