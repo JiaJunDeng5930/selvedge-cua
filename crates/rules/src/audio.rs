@@ -26,6 +26,13 @@ pub fn decide_start(occupied: bool, cancelled: bool) -> StartDecision {
     }
 }
 
+pub fn playback_route(same_stream: bool, selected: usize, other: usize) -> bool {
+    matches!(
+        extracted::playback_route(boolean(same_stream), n(selected as u64), n(other as u64)),
+        Bool::True
+    )
+}
+
 pub fn listen_duration_allowed(ms: u32) -> bool {
     matches!(extracted::listen_duration_allowed(n(ms.into())), Bool::True)
 }

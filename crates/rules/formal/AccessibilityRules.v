@@ -167,3 +167,19 @@ Definition panel_confirm_for (same_panel only_selected_row current_path cancelle
 Theorem panel_confirm_requires_selected_file a b c d :
   panel_confirm_for a b c d = true <-> a = true /\ b = true /\ c = true /\ d = false.
 Proof. destruct a, b, c, d; simpl; intuition discriminate. Qed.
+
+(* Wayland clients can report window-local coordinates only. A nonempty
+   common title must identify one window on BOTH sides of the PID join.
+   Without a title, both inventories must be singletons. *)
+Definition wayland_window_pair (same_owner conflicting_titles : bool)
+    (compositor_candidates accessible_candidates : N) : bool :=
+  same_owner && negb conflicting_titles &&
+  (compositor_candidates =? 1) && (accessible_candidates =? 1).
+
+Theorem wayland_window_pair_contract owner conflict windows roots :
+  wayland_window_pair owner conflict windows roots = true <->
+  owner = true /\ conflict = false /\ windows = 1 /\ roots = 1.
+Proof.
+  unfold wayland_window_pair. rewrite !andb_true_iff, !N.eqb_eq, negb_true_iff.
+  tauto.
+Qed.

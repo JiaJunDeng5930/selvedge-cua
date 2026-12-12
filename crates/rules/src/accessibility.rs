@@ -180,3 +180,20 @@ pub fn panel_confirm_for(same_panel: bool, selected: bool, path: bool, cancelled
         Bool::True
     )
 }
+
+pub fn wayland_window_pair(
+    same_owner: bool,
+    conflicting_titles: bool,
+    windows: usize,
+    roots: usize,
+) -> bool {
+    matches!(
+        accessibility_rules::wayland_window_pair(
+            boolean(same_owner),
+            boolean(conflicting_titles),
+            n(windows as u64),
+            n(roots as u64),
+        ),
+        Bool::True
+    )
+}

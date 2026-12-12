@@ -4,7 +4,7 @@ Open Scope N_scope.
 
 (* A desktop script can prepare to listen before triggering playback, read
    finalized speech incrementally, and stop while retaining the last phrase.
-   The macOS adapter supplies PCM from the selected process. The decoder
+   The platform supplies PCM from the selected process. The decoder
    supplies the segments and their timing. These native claims are checked at
    the MCP boundary with a real playback fixture. *)
 
@@ -26,6 +26,19 @@ Theorem audio_start_contract occupied cancelled :
   decide_start occupied cancelled = Start <->
   occupied = false /\ cancelled = false.
 Proof. destruct occupied, cancelled; simpl; split; intros; intuition discriminate. Qed.
+
+(* PipeWire can publish several links for a multi-channel recording.
+   All must originate at the selected playback stream. Object identities
+   and link endpoints are observations of a single graph snapshot. *)
+Definition playback_route (same_stream : bool) (selected other : N) :=
+  same_stream && (0 <? selected) && (other =? 0).
+
+Theorem playback_route_contract same selected other :
+  playback_route same selected other = true <->
+  same = true /\ 0 < selected /\ other = 0.
+Proof.
+  unfold playback_route. rewrite !andb_true_iff, N.ltb_lt, N.eqb_eq. tauto.
+Qed.
 
 (* Bounds are in milliseconds and apply at the script API before native work. *)
 Definition listen_duration_allowed (ms : N) : bool :=

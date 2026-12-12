@@ -23,6 +23,7 @@ Print Assumptions reference_live_contract.
 Print Assumptions authorize_insertion_contract.
 Print Assumptions choose_window_geometry_contract.
 Print Assumptions choose_window_title_contract.
+Print Assumptions wayland_window_pair_contract.
 Print Assumptions window_restore_request_contract.
 Print Assumptions ui_wait_decision_contract.
 Print Assumptions flow_dispatch_contract.
@@ -54,6 +55,7 @@ Print Assumptions successful_reply_follows_relock_and_all_effects.
 Require Import AudioRules.
 Print Assumptions managed_run_cannot_observe_audio.
 Print Assumptions audio_start_contract.
+Print Assumptions playback_route_contract.
 Print Assumptions listen_duration_contract.
 Print Assumptions transcript_wait_contract.
 Print Assumptions capture_cancel_aborts.
