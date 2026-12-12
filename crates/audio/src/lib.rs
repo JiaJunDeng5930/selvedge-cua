@@ -3,7 +3,6 @@
 
 use selvedge_rules::audio::{self, ReadAction, StartDecision, TranscriptBuffer, TranscriptRead};
 use serde::{Deserialize, Serialize};
-#[cfg(target_os = "macos")]
 use std::sync::Arc;
 use std::{num::NonZeroI32, time::Duration};
 use tokio::{
@@ -16,9 +15,10 @@ use tokio_util::sync::CancellationToken;
 mod apple_speech;
 #[cfg(target_os = "macos")]
 mod capture;
-#[cfg(target_os = "macos")]
+#[cfg(target_os = "linux")]
+#[path = "pipewire.rs"]
+mod capture;
 mod transcription;
-#[cfg(target_os = "macos")]
 mod whisper;
 
 #[derive(Deserialize)]
@@ -52,6 +52,7 @@ pub struct StartedListening {
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 enum TranscriptionBackend {
+    #[cfg(target_os = "macos")]
     AppleSpeech,
     Whisper,
 }
@@ -87,7 +88,6 @@ struct Listening {
 #[derive(Default)]
 pub struct AudioObserver {
     listening: Mutex<Option<Listening>>,
-    #[cfg(target_os = "macos")]
     model: Arc<std::sync::Mutex<Option<whisper::Model>>>,
 }
 
@@ -122,12 +122,6 @@ impl AudioObserver {
             StartDecision::StartCancelled => return Err("Audio observation was cancelled".into()),
         }
 
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = &mut listening;
-            Err("App audio capture is available on macOS".into())
-        }
-        #[cfg(target_os = "macos")]
         {
             let (ready, started) = tokio::sync::oneshot::channel();
             let (sender, events) = mpsc::unbounded_channel();
@@ -223,6 +217,8 @@ impl AudioObserver {
             };
             received = Some(event.unwrap_or_else(worker_disconnected));
         }
+        #[cfg(target_os = "linux")]
+        selvedge_hyprland::ensure_unlocked()?;
         Ok(Transcript {
             pid: listening.pid,
             finished: listening.transcript.finished().map_err(Clone::clone)?,
@@ -247,7 +243,6 @@ fn worker_disconnected() -> Event {
     Event::Finished(Err("Audio observation worker stopped unexpectedly".into()))
 }
 
-#[cfg(target_os = "macos")]
 async fn events_or_error(
     mut events: mpsc::UnboundedReceiver<Event>,
     worker: JoinHandle<()>,

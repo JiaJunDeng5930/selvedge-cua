@@ -1,20 +1,17 @@
-use crate::{
-    Event, StartListening, TranscriptionBackend, apple_speech::AppleSpeech, capture::Capture,
-    whisper,
-};
+#[cfg(target_os = "macos")]
+use crate::apple_speech::AppleSpeech;
+use crate::{Event, StartListening, TranscriptionBackend, capture::Capture, whisper};
 use selvedge_rules::audio::{CaptureAction, capture_action_for};
 use std::{
     sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
-use tokio::{
-    runtime::Handle,
-    sync::{mpsc, oneshot},
-};
+use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 enum Transcriber {
+    #[cfg(target_os = "macos")]
     Apple(Box<AppleSpeech>),
     Whisper(whisper::Session),
 }
@@ -27,13 +24,15 @@ pub(crate) fn listen(
     ready: oneshot::Sender<TranscriptionBackend>,
     events: &mpsc::UnboundedSender<Event>,
 ) -> Result<(), String> {
-    let runtime = Handle::current();
+    #[cfg(target_os = "macos")]
+    let runtime = tokio::runtime::Handle::current();
     let language = options.language.as_deref().unwrap_or("auto");
     let whisper_language = language
         .split(['-', '_'])
         .next()
         .unwrap_or(language)
         .to_ascii_lowercase();
+    #[cfg(target_os = "macos")]
     let transcriber = match runtime.block_on(AppleSpeech::prepare(language, cancel)) {
         Ok(apple) => Transcriber::Apple(Box::new(apple)),
         Err(apple_error) => {
@@ -45,6 +44,8 @@ pub(crate) fn listen(
             Transcriber::Whisper(session)
         }
     };
+    #[cfg(target_os = "linux")]
+    let transcriber = Transcriber::Whisper(whisper::Session::prepare(&model, &whisper_language)?);
     if cancel.is_cancelled() || events.is_closed() {
         return Err("Audio observation was cancelled".into());
     }
@@ -52,6 +53,7 @@ pub(crate) fn listen(
     let deadline = Instant::now() + Duration::from_millis(options.duration_ms.into());
     let sample_rate = capture.sample_rate();
     let backend = match &transcriber {
+        #[cfg(target_os = "macos")]
         Transcriber::Apple(_) => TranscriptionBackend::AppleSpeech,
         Transcriber::Whisper(_) => TranscriptionBackend::Whisper,
     };
@@ -64,6 +66,7 @@ pub(crate) fn listen(
     thread::scope(|scope| {
         let decoder = scope.spawn(|| {
             let result = match transcriber {
+                #[cfg(target_os = "macos")]
                 Transcriber::Apple(apple) => {
                     runtime.block_on(apple.transcribe(pcm, sample_rate, cancel, events))
                 }

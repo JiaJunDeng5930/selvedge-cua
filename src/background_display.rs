@@ -13,7 +13,7 @@ use selvedge_rules::background_display::{self as rules, Access};
 use tokio::{sync::mpsc, task::spawn_blocking};
 use tokio_util::sync::CancellationToken;
 
-use crate::input::Input;
+use crate::input::{Input, Placement};
 
 static EVENTS: OnceLock<mpsc::UnboundedSender<i32>> = OnceLock::new();
 const SETTLE: Duration = Duration::from_millis(350);
@@ -21,23 +21,6 @@ const SETTLE: Duration = Duration::from_millis(350);
 extern "C" fn background_event(pid: i32) {
     if let Some(sender) = EVENTS.get() {
         let _ = sender.send(pid);
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct Placement {
-    original: (f64, f64, f64, f64),
-    actual: (f64, f64, f64, f64),
-}
-
-impl Placement {
-    pub fn offset_from(self, x: f64, y: f64) -> (f64, f64) {
-        let (left, top, width, height) = self.original;
-        if (left..left + width).contains(&x) && (top..top + height).contains(&y) {
-            (self.actual.0 - left, self.actual.1 - top)
-        } else {
-            (0.0, 0.0)
-        }
     }
 }
 

@@ -1,12 +1,27 @@
 #![deny(unsafe_code)]
 
+#[cfg(target_os = "macos")]
 mod background_display;
 mod desktop;
 mod input;
 mod locked_use;
 
-use std::{io, path::PathBuf, sync::mpsc, thread, time::Duration};
+use std::{io, path::PathBuf};
+#[cfg(target_os = "macos")]
+use std::{sync::mpsc, thread, time::Duration};
 
+#[cfg(target_os = "linux")]
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let options = options()?;
+    selvedge_script_server::serve(desktop::Desktop::new(
+        options.helper,
+        options.background_display,
+    ))
+    .await
+}
+
+#[cfg(target_os = "macos")]
 fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let options = options()?;
     let (finish, finished) = mpsc::sync_channel(1);
@@ -30,7 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // ScreenCaptureKit can schedule WindowServer callbacks on the main run
     // loop while the MCP server and native calls wait on worker threads.
     loop {
-        selvedge_macos_screen::pump_main_run_loop();
+        selvedge_screen::pump_main_run_loop();
         match finished.recv_timeout(Duration::from_millis(5)) {
             Ok(result) => return result,
             Err(mpsc::RecvTimeoutError::Timeout) => {}

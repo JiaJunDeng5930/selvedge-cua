@@ -1,3 +1,5 @@
+#![cfg(target_os = "macos")]
+
 //! macOS Accessibility access for UI reads, actions and insertion focus checks.
 //!
 //! The application owns its tree and can change it during a read. An AX read

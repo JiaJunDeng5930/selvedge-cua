@@ -1,14 +1,17 @@
 [package]
-name = "selvedge-macos-screen"
+name = "selvedge-screen"
 version = "0.1.0"
 edition = "2024"
 publish = false
 
 [dependencies]
 selvedge-rules = { path = "../rules" }
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "pnm"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [target.'cfg(target_os = "macos")'.build-dependencies]
 cc = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+selvedge-hyprland = { path = "../hyprland" }

@@ -213,7 +213,7 @@ impl<D: Desktop> ServerHandler for Server<D> {
                     .with_icons(selvedge_icons()),
             )
             .with_instructions(
-                "Use run({code}) to work in a macOS window. Read documents and forms with ui.pages({pid}); use ui.inspect({windowId}) for lists and structure. Batch known steps and verify the app's result. Use help() for the API.",
+                "Use run({code}) to work in an application window. Read documents and forms with ui.pages({pid}). Use ui.inspect({windowId}) for lists and structure. Batch known steps and verify the app's result. Use help() for the API.",
             )
     }
 }

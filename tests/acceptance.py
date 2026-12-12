@@ -90,7 +90,7 @@ def protocol(client):
     assert [tool["name"] for tool in tools] == ["run"]
     description = tools[0]["description"]
     assert "ui.read" in description and "help(" in description
-    for topic in ("page", "ui", "snapshot", "flow", "scripts", "window", "input", "screen", "tree", "audio", "desktop", "result"):
+    for topic in ("page", "ui", "snapshot", "flow", "scripts", "window", "input", "screen", "tree", "audio", "desktop", "omarchy", "result"):
         assert client.run(f"return help('{topic}')")[0]["result"].startswith("## ")
     assert client.run("return help('ui.act') === help('page') && help('performUIAction') === help('input')")[0]["result"]
     methods = client.run("return [ui.page, ui.pages, ui.act, ui.options, ui.chooseFile, readWindowText].every(f => typeof f === 'function')")[0]["result"]

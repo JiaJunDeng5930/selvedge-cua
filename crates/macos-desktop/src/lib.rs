@@ -1,3 +1,5 @@
+#![cfg(target_os = "macos")]
+
 //! macOS services that operate outside a single application window.
 
 mod applications;

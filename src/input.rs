@@ -1,8 +1,15 @@
 //! Input dispatch is serialized across scripts, while observation may read a
 //! snapshot between events. The mutex pairs each native send with its Rocq
 //! acknowledgement. It is released during timed waits.
-use crate::{background_display::Placement, locked_use::DesktopPermission};
+use crate::locked_use::DesktopPermission;
+#[cfg(target_os = "linux")]
+use selvedge_hyprland::{
+    ax::{self, InputProcess, InputWindow, InputWindowError},
+    input::{self as native, Point},
+};
+#[cfg(target_os = "macos")]
 use selvedge_macos_ax::{self as ax, InputProcess, InputWindow, InputWindowError};
+#[cfg(target_os = "macos")]
 use selvedge_macos_input::{self as native, Point, WindowRoute};
 use selvedge_rules::input::{Change, Held, State};
 use selvedge_script_server::OperationError;
@@ -17,6 +24,23 @@ use tokio_util::sync::CancellationToken;
 
 const MAX_DURATION_MS: f64 = 30_000.0;
 const MAX_STEPS: usize = 1024;
+
+#[derive(Clone, Copy)]
+pub struct Placement {
+    pub(crate) original: (f64, f64, f64, f64),
+    pub(crate) actual: (f64, f64, f64, f64),
+}
+
+impl Placement {
+    pub fn offset_from(self, x: f64, y: f64) -> (f64, f64) {
+        let (left, top, width, height) = self.original;
+        if (left..left + width).contains(&x) && (top..top + height).contains(&y) {
+            (self.actual.0 - left, self.actual.1 - top)
+        } else {
+            (0.0, 0.0)
+        }
+    }
+}
 
 fn window_error(error: InputWindowError) -> OperationError {
     OperationError::coded(error.code(), error.to_string())
@@ -113,6 +137,8 @@ struct Position {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Keyboard {
+    #[cfg(target_os = "linux")]
+    window_id: Option<u32>,
     pid: Option<i32>,
     #[serde(default)]
     events: Vec<KeyEvent>,
@@ -151,6 +177,7 @@ struct ScrollEvent {
     dy: i32,
 }
 
+#[cfg(target_os = "macos")]
 impl Pointer {
     pub fn placement_window(&self) -> Option<(u32, (f64, f64))> {
         let first = self.samples.first()?;
@@ -167,6 +194,7 @@ impl Pointer {
     }
 }
 
+#[cfg(target_os = "macos")]
 impl Scroll {
     pub fn placement_window(&self) -> Option<(u32, (f64, f64))> {
         self.window_id
@@ -175,6 +203,7 @@ impl Scroll {
     }
 }
 
+#[cfg(target_os = "macos")]
 impl Keyboard {
     pub fn placement_pid(&self) -> Option<i32> {
         self.pid
@@ -182,6 +211,7 @@ impl Keyboard {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn valid_point(x: f64, y: f64) -> bool {
     x.is_finite() && y.is_finite()
 }
@@ -197,6 +227,7 @@ impl Input {
         self.state().snapshot()
     }
 
+    #[cfg(target_os = "macos")]
     pub fn has_held_input(&self) -> bool {
         self.state().rules.held().next().is_some()
     }
@@ -325,6 +356,25 @@ impl Input {
                 });
             }
         }
+        #[cfg(target_os = "linux")]
+        let target = if let Some(target) = target
+            && (!steps.is_empty() || plan.window_id.is_some())
+        {
+            // A Wayland keyboard belongs to a surface. Bind it through the
+            // same destination rule as a pointer, including across runs.
+            let bound = active.and_then(|a| a.window.map(|w| w.id()));
+            let id = match plan.window_id.or(bound) {
+                Some(id) => id,
+                None => native::keyboard_window(target.process.pid())?,
+            };
+            let window = Target::window(id)?;
+            if target.process != window.process {
+                return Err("Keyboard window does not belong to the requested PID".into());
+            }
+            Some(window)
+        } else {
+            target
+        };
         self.run(
             Continuation {
                 hold: plan.hold,
@@ -443,7 +493,7 @@ impl Input {
                 && active.process.pid() == target.process.pid()
                 && active.process != target.process
             {
-                // DEFENSE: macOS can reuse the PID after the held target exits.
+                // DEFENSE: the OS can reuse the PID after the held target exits.
                 return Err("The input operation's process has been replaced".into());
             }
             state.rules.begin(
@@ -540,6 +590,16 @@ impl Input {
         result
     }
 
+    #[cfg(target_os = "linux")]
+    pub fn held_owner(&self, window_id: u32) -> Option<i32> {
+        let state = self.state();
+        state.rules.reference()?;
+        state
+            .target
+            .filter(|target| target.window.is_some_and(|w| w.id() == window_id))
+            .map(|t| t.process.pid())
+    }
+
     pub async fn release_for_takeover(
         &self,
         pid: Option<i32>,
@@ -609,7 +669,21 @@ impl Input {
     }
 
     fn state(&self) -> MutexGuard<'_, DispatchState> {
-        self.state.lock().expect("input dispatch mutex poisoned")
+        let state = self.state.lock().expect("input dispatch mutex poisoned");
+        #[cfg(target_os = "linux")]
+        let state = {
+            let mut state = state;
+            if !state.running
+                && state.rules.reference().is_some()
+                && matches!(native::gesture_held(), Ok(None | Some(false)))
+            {
+                state.rules.invalidate_held();
+                state.target = None;
+                state.drag_position = None;
+            }
+            state
+        };
+        state
     }
 }
 
@@ -677,15 +751,26 @@ impl DispatchState {
             .expect("every dispatched event has a destination");
         let window = || {
             let window = target.window.expect("a pointer event has a window");
-            let (x, y, _, _) = window.bounds();
-            WindowRoute {
-                pid: window.pid(),
-                window_id: window.id(),
-                x,
-                y,
+            #[cfg(target_os = "linux")]
+            {
+                window
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let (x, y, _, _) = window.bounds();
+                WindowRoute {
+                    pid: window.pid(),
+                    window_id: window.id(),
+                    x,
+                    y,
+                }
             }
         };
         let releasing = matches!(event, Event::Release(_));
+        #[cfg(target_os = "linux")]
+        if !releasing && self.rules.reference().is_some() && native::gesture_held()? != Some(true) {
+            return Err("The compositor ended the input operation".into());
+        }
         let mut posted = false;
         let result = self.rules.dispatch(event.change(), || {
             if !target.process.is_live() {
@@ -749,12 +834,24 @@ impl DispatchState {
                         &modifiers,
                     )
                 }
-                Event::Key { code, pid, down } => {
-                    native::keyboard(pid, key_name(code), down, &modifiers)
-                }
-                Event::Release(Held::Key { code, pid }) => {
-                    native::keyboard(pid, key_name(code), false, &modifiers)
-                }
+                Event::Key { code, down, .. } => native::keyboard(
+                    #[cfg(target_os = "linux")]
+                    window(),
+                    #[cfg(target_os = "macos")]
+                    target.process.pid(),
+                    key_name(code),
+                    down,
+                    &modifiers,
+                ),
+                Event::Release(Held::Key { code, .. }) => native::keyboard(
+                    #[cfg(target_os = "linux")]
+                    window(),
+                    #[cfg(target_os = "macos")]
+                    target.process.pid(),
+                    key_name(code),
+                    false,
+                    &modifiers,
+                ),
                 Event::Scroll { at, dx, dy } => {
                     native::scroll_in_window(window(), at, dx, dy, &modifiers)
                 }
@@ -786,7 +883,7 @@ impl Event {
 }
 
 fn key_name(code: u16) -> &'static str {
-    native::key_name(code).expect("held key codes originate from the macOS key mapping")
+    native::key_name(code).expect("held key codes originate from the platform key mapping")
 }
 
 fn offset(ms: f64) -> Result<Duration, String> {

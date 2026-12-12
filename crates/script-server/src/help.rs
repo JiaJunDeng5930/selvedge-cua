@@ -13,6 +13,7 @@ const TOPICS: &[(&str, &str)] = &[
     ("tree", "Accessibility trees"),
     ("audio", "App audio transcription"),
     ("desktop", "Desktop helpers"),
+    ("omarchy", "Omarchy and Hyprland"),
     ("result", "MCP result and PNGs"),
 ];
 

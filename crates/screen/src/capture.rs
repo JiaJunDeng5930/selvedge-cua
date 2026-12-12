@@ -63,7 +63,11 @@ impl CaptureTarget {
         {
             native::capture(self)
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        {
+            crate::linux::capture(self)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         {
             Err("Screen capture is available on macOS".into())
         }

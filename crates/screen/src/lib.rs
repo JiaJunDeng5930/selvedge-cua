@@ -4,6 +4,8 @@ use image::{DynamicImage, RgbaImage, imageops::FilterType};
 use serde::{Deserialize, Serialize};
 
 mod capture;
+#[cfg(target_os = "linux")]
+mod linux;
 mod observation;
 mod scroll;
 
@@ -42,7 +44,7 @@ impl Frame {
         })
     }
 
-    /// Monotonic time at which macOS delivered the captured image.
+    /// Monotonic time at which the platform delivered the captured image.
     pub fn captured_at(&self) -> Instant {
         self.captured_at
     }
@@ -87,7 +89,11 @@ impl Frame {
                 Ok(value)
             }
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        {
+            linux::recognize(self)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         Err("Window text recognition requires macOS".into())
     }
 

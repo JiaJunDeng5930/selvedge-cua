@@ -2,13 +2,14 @@
 //! observer can wait independently of the input dispatcher so a script can
 //! begin input after the first captured frame and while later frames arrive.
 use crate::{
-    background_display::{BackgroundDisplay, Placement},
     input::{Input, Keyboard, Pointer, Scroll},
     locked_use::{DesktopPermission, LockedUse},
 };
-use selvedge_macos_audio::AudioObserver;
-use selvedge_macos_ax::{WindowRestoreAttempt, WindowRestoreObservation};
-use selvedge_macos_screen::{self as screen, TimedFrame};
+use ax::{WindowRestoreAttempt, WindowRestoreObservation};
+use selvedge_audio::AudioObserver;
+#[cfg(target_os = "linux")]
+use selvedge_hyprland::{self as apps, ax};
+use selvedge_screen::{self as screen, TimedFrame};
 use selvedge_script_server::{Operation, OperationError, Response};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -17,6 +18,11 @@ use tokio::{
     sync::{Mutex, oneshot},
     task::spawn_blocking,
     time::{Instant, sleep_until},
+};
+#[cfg(target_os = "macos")]
+use {
+    crate::{background_display::BackgroundDisplay, input::Placement},
+    selvedge_macos_ax as ax, selvedge_macos_desktop as apps,
 };
 
 use tokio_util::sync::CancellationToken;
@@ -31,6 +37,7 @@ struct RestoreWindowOptions {
     window_id: u32,
 }
 
+#[cfg(target_os = "macos")]
 enum BackgroundTarget {
     Pointing(u32, (f64, f64)),
     Keyboard(i32),
@@ -40,7 +47,10 @@ enum BackgroundTarget {
 pub struct Desktop {
     clock: Instant,
     input: Arc<Input>,
+    #[cfg(target_os = "macos")]
     background: Option<Arc<BackgroundDisplay>>,
+    #[cfg(target_os = "linux")]
+    launch_in_background: bool,
     locked_use: LockedUse,
     capture: Mutex<()>,
     audio: Option<AudioObserver>,
@@ -53,11 +63,14 @@ impl Desktop {
         permission: &DesktopPermission,
         cancel: CancellationToken,
     ) -> Result<Value, String> {
-        if let Some(pid) = self
+        #[cfg(target_os = "macos")]
+        let parked = self
             .background
             .as_ref()
-            .and_then(|background| background.parked_owner(options.window_id))
-        {
+            .and_then(|background| background.parked_owner(options.window_id));
+        #[cfg(target_os = "linux")]
+        let parked = self.input.held_owner(options.window_id);
+        if let Some(pid) = parked {
             self.input
                 .release_for_takeover(Some(pid), self.clock, permission)
                 .await?;
@@ -65,6 +78,7 @@ impl Desktop {
         self.input
             .exclusive(async {
                 permission.check().await?;
+                #[cfg(target_os = "macos")]
                 if let Some(background) = self.background.clone()
                     && !permission.managed()
                 {
@@ -72,7 +86,7 @@ impl Desktop {
                 }
                 let cancellation = cancel.clone();
                 let request = blocking(move || {
-                    selvedge_macos_ax::request_window_restore(options.window_id, move || {
+                    ax::request_window_restore(options.window_id, move || {
                         cancellation.is_cancelled()
                     })
                 })
@@ -97,12 +111,16 @@ impl Desktop {
     pub fn new(helper: Option<PathBuf>, background_display: bool) -> Self {
         let clock = Instant::now();
         let input = Arc::new(Input::new(helper.is_some()));
+        #[cfg(target_os = "macos")]
         let background = (background_display && helper.is_none())
             .then(|| BackgroundDisplay::new(Arc::clone(&input), clock));
         Self {
             clock,
             input,
+            #[cfg(target_os = "macos")]
             background,
+            #[cfg(target_os = "linux")]
+            launch_in_background: background_display && helper.is_none(),
             audio: selvedge_rules::audio::audio_available(helper.is_some())
                 .then(AudioObserver::default),
             locked_use: LockedUse::new(helper),
@@ -110,6 +128,7 @@ impl Desktop {
         }
     }
 
+    #[cfg(target_os = "macos")]
     async fn prepare_background(
         &self,
         target: BackgroundTarget,
@@ -128,15 +147,13 @@ impl Desktop {
                 _ => None,
             };
             let destination = match target {
-                BackgroundTarget::Pointing(id, _) => selvedge_macos_ax::input_window(id)
+                BackgroundTarget::Pointing(id, _) => ax::input_window(id)
                     .ok()
                     .map(|window| (window.process(), Some(id))),
-                BackgroundTarget::Keyboard(pid) => selvedge_macos_ax::input_process(pid)
+                BackgroundTarget::Keyboard(pid) => ax::input_process(pid)
                     .ok()
-                    .map(|owner| (owner, selvedge_macos_ax::keyboard_window(pid))),
-                BackgroundTarget::Element(target) => {
-                    selvedge_macos_ax::action_destination(&target).ok()
-                }
+                    .map(|owner| (owner, ax::keyboard_window(pid))),
+                BackgroundTarget::Element(target) => ax::action_destination(&target).ok(),
             };
             if let Some(destination) = destination {
                 background.prepare(destination, anchor, held, capturing, cancel)
@@ -147,6 +164,7 @@ impl Desktop {
         .await
     }
 
+    #[cfg(target_os = "macos")]
     async fn prepare_element(
         &self,
         options: &Value,
@@ -364,7 +382,7 @@ impl selvedge_script_server::Desktop for Desktop {
                     if cancel.is_cancelled() {
                         return Err("Reading the UI was cancelled".into());
                     }
-                    selvedge_macos_ax::read_ui(&options)
+                    ax::read_ui(&options)
                 })
                 .await?;
                 ui["atMs"] = json!(self.clock.elapsed().as_secs_f64() * 1000.0);
@@ -376,7 +394,7 @@ impl selvedge_script_server::Desktop for Desktop {
                     if cancel.is_cancelled() {
                         return Err("Reading the element was cancelled".into());
                     }
-                    selvedge_macos_ax::read_element(&options)
+                    ax::read_element(&options)
                 })
                 .await?
             }
@@ -385,7 +403,7 @@ impl selvedge_script_server::Desktop for Desktop {
                     if cancel.is_cancelled() {
                         return Err("Listing windows was cancelled".into());
                     }
-                    selvedge_macos_ax::list_windows(&options)
+                    ax::list_windows(&options)
                 })
                 .await?
             }
@@ -394,12 +412,16 @@ impl selvedge_script_server::Desktop for Desktop {
                     if cancel.is_cancelled() {
                         return Err("Listing applications was cancelled".into());
                     }
-                    Ok(json!({"apps": selvedge_macos_desktop::list_apps()}))
+                    #[cfg(target_os = "macos")]
+                    let apps = apps::list_apps();
+                    #[cfg(target_os = "linux")]
+                    let apps = apps::list_apps()?;
+                    Ok(json!({"apps": apps}))
                 })
                 .await?
             }
             Operation::LaunchApp => {
-                let app: selvedge_macos_desktop::LaunchApp = options_as(options)?;
+                let app: apps::LaunchApp = options_as(options)?;
                 let cancellation = cancel.clone();
                 let bundle_id = blocking(move || {
                     if cancellation.is_cancelled() {
@@ -411,12 +433,21 @@ impl selvedge_script_server::Desktop for Desktop {
                 if cancel.is_cancelled() {
                     return Err("Application launch was cancelled before dispatch".into());
                 }
+                #[cfg(target_os = "linux")]
+                let launched = {
+                    let background = self.launch_in_background;
+                    blocking(move || {
+                        apps::launch_app(bundle_id, background, || cancel.is_cancelled())
+                    })
+                    .await?
+                };
                 // Launch Services owns the request after dispatch. Cancelling
                 // the wait cannot undo an app launch already in progress.
+                #[cfg(target_os = "macos")]
                 let launched = tokio::select! {
                     biased;
                     _ = cancel.cancelled() => return Err("Application launch wait was cancelled".into()),
-                    result = selvedge_macos_desktop::launch_app(bundle_id) => result?,
+                    result = apps::launch_app(bundle_id) => result?,
                 };
                 json!(launched)
             }
@@ -429,7 +460,7 @@ impl selvedge_script_server::Desktop for Desktop {
                     if cancel.is_cancelled() {
                         return Err("Reading the menu bar was cancelled".into());
                     }
-                    selvedge_macos_ax::read_menu_bar(&options)
+                    ax::read_menu_bar(&options)
                 })
                 .await?
             }
@@ -437,6 +468,7 @@ impl selvedge_script_server::Desktop for Desktop {
                 self.input
                     .exclusive(async {
                         permission.check().await?;
+                        #[cfg(target_os = "macos")]
                         self.prepare_element(&options, &cancel).await?;
                         blocking(move || {
                             if cancel.is_cancelled() {
@@ -445,7 +477,7 @@ impl selvedge_script_server::Desktop for Desktop {
                                 );
                             }
                             if name == Operation::SelectText {
-                                return selvedge_macos_ax::select_text(&options);
+                                return ax::select_text(&options);
                             }
                             paste_into_editor(options, cancel)
                         })
@@ -455,18 +487,22 @@ impl selvedge_script_server::Desktop for Desktop {
             }
             Operation::Pointer => {
                 let plan: Pointer = options_as(options)?;
+                #[cfg(target_os = "macos")]
                 let placement = if let Some((id, anchor)) = plan.placement_window() {
                     self.prepare_background(BackgroundTarget::Pointing(id, anchor), &cancel)
                         .await?
                 } else {
                     None
                 };
+                #[cfg(target_os = "linux")]
+                let placement = None;
                 self.input
                     .pointer(plan, self.clock, cancel, &permission, placement)
                     .await?
             }
             Operation::Keyboard => {
                 let plan: Keyboard = options_as(options)?;
+                #[cfg(target_os = "macos")]
                 if let Some(pid) = plan.placement_pid() {
                     self.prepare_background(BackgroundTarget::Keyboard(pid), &cancel)
                         .await?;
@@ -477,12 +513,15 @@ impl selvedge_script_server::Desktop for Desktop {
             }
             Operation::Scroll => {
                 let plan: Scroll = options_as(options)?;
+                #[cfg(target_os = "macos")]
                 let placement = if let Some((id, anchor)) = plan.placement_window() {
                     self.prepare_background(BackgroundTarget::Pointing(id, anchor), &cancel)
                         .await?
                 } else {
                     None
                 };
+                #[cfg(target_os = "linux")]
+                let placement = None;
                 self.input
                     .scroll(plan, self.clock, cancel, &permission, placement)
                     .await?
@@ -492,15 +531,26 @@ impl selvedge_script_server::Desktop for Desktop {
                 self.input
                     .exclusive(async {
                         permission.check().await?;
+                        #[cfg(target_os = "macos")]
                         self.prepare_element(&options, &cancel).await?;
                         if cancel.is_cancelled() {
                             return Err("Input was cancelled before dispatch".into());
                         }
                         blocking(move || {
-                            let (pid, delivery) = selvedge_macos_ax::insert_text(
-                                &options,
-                                selvedge_macos_input::insert_text,
-                            )?;
+                            #[cfg(target_os = "macos")]
+                            let (pid, delivery) =
+                                ax::insert_text(&options, selvedge_macos_input::insert_text)?;
+                            #[cfg(target_os = "linux")]
+                            let (pid, delivery) = {
+                                #[derive(Deserialize)]
+                                #[serde(deny_unknown_fields)]
+                                struct Insert {
+                                    target: String,
+                                    text: String,
+                                }
+                                let req: Insert = options_as(options)?;
+                                ax::insert_text(&req.target, &req.text, || cancel.is_cancelled())?
+                            };
                             Ok(json!({
                                 "pid": pid,
                                 "delivery": delivery,
@@ -516,15 +566,15 @@ impl selvedge_script_server::Desktop for Desktop {
                 self.input
                     .exclusive(async {
                         permission.check().await?;
+                        #[cfg(target_os = "macos")]
                         self.prepare_element(&options, &cancel).await?;
                         if cancel.is_cancelled() {
                             return Err("Input was cancelled before dispatch".into());
                         }
                         blocking(move || {
-                            let action = selvedge_macos_ax::perform_ui_action_cancellable(
-                                &options,
-                                move || cancel.is_cancelled(),
-                            )?;
+                            let action = ax::perform_ui_action_cancellable(&options, move || {
+                                cancel.is_cancelled()
+                            })?;
                             Ok(json!({
                                 "result": action,
                                 "sentAtMs": clock.elapsed().as_secs_f64() * 1000.0,
@@ -551,6 +601,7 @@ impl selvedge_script_server::Desktop for Desktop {
             .input
             .finish_run(successful, self.clock, &permission)
             .await;
+        #[cfg(target_os = "macos")]
         let background = if let Some(background) = self.background.clone()
             && !background.finish_ordinary_run()
         {
@@ -562,6 +613,8 @@ impl selvedge_script_server::Desktop for Desktop {
         } else {
             Ok(())
         };
+        #[cfg(target_os = "linux")]
+        let background = Ok(());
         let relock = self.locked_use.finish().await;
         let errors: Vec<_> = [input, background, relock, audio]
             .into_iter()
@@ -576,6 +629,7 @@ impl selvedge_script_server::Desktop for Desktop {
 
     async fn shutdown(&self) -> Result<(), String> {
         let result = self.finish_run(false).await;
+        #[cfg(target_os = "macos")]
         if let Some(background) = self.background.clone() {
             blocking(move || {
                 background.shutdown();
@@ -605,8 +659,9 @@ enum PasteFormat {
     Html,
 }
 
+#[cfg(target_os = "macos")]
 fn paste_into_editor(options: Value, cancel: CancellationToken) -> Result<Value, String> {
-    use selvedge_macos_desktop::PasteContent;
+    use apps::PasteContent;
     let PasteOptions {
         target,
         text,
@@ -618,8 +673,8 @@ fn paste_into_editor(options: Value, cancel: CancellationToken) -> Result<Value,
         PasteFormat::Text => return Err("desktop.paste plainText requires format html".into()),
         PasteFormat::Html => PasteContent::Html { text, plain_text },
     };
-    let (pid, restored) = selvedge_macos_desktop::paste(content, move || {
-        selvedge_macos_ax::paste_into_editor(target, move |pid| {
+    let (pid, restored) = apps::paste(content, move || {
+        ax::paste_into_editor(target, move |pid| {
             if cancel.is_cancelled() {
                 return Err("Paste was cancelled before dispatch".into());
             }
@@ -628,6 +683,20 @@ fn paste_into_editor(options: Value, cancel: CancellationToken) -> Result<Value,
         })
     })?;
     Ok(json!({"pid": pid, "clipboardRestored": restored}))
+}
+
+#[cfg(target_os = "linux")]
+fn paste_into_editor(options: Value, cancel: CancellationToken) -> Result<Value, String> {
+    let req: PasteOptions = options_as(options)?;
+    let text = match req.format {
+        PasteFormat::Text if req.plain_text.is_none() => req.text,
+        PasteFormat::Text => return Err("desktop.paste plainText requires format html".into()),
+        PasteFormat::Html => req
+            .plain_text
+            .ok_or("Hyprland paste requires plainText for HTML")?,
+    };
+    let (pid, delivery) = ax::insert_text(&req.target, &text, || cancel.is_cancelled())?;
+    Ok(json!({"pid":pid,"delivery":delivery,"clipboardRestored":true}))
 }
 
 #[derive(Deserialize)]

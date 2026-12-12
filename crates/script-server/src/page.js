@@ -80,7 +80,7 @@
             throw Error("Invalid window scope");
         const result = await windows(pid === undefined ? { bundleId } : { pid });
         const matches = result.windows.filter(
-            (w) => w.onScreen && (title === undefined ? w.title : w.title === title),
+            (w) => (w.onScreen || w.background === true) && (title === undefined ? w.title : w.title === title),
         );
         if ((!many && matches.length !== 1) || matches.length > 16)
             throw Error(
@@ -181,7 +181,7 @@
     }
     async function windowTree(options) {
         const full = await readUI(options);
-        if (!full.truncated || full.windowInput?.status !== "ready") return full;
+        if (!full.truncated || !full.window?.target || full.windowInput?.status !== "ready") return full;
         // A busy document behind a sheet can exhaust the entire traversal budget.
         // See all immediate window children, then spend the budget inside the modal.
         const shallow = await readUI({

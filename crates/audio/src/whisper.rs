@@ -13,6 +13,14 @@ impl Model {
         let path = std::env::var_os("SELVEDGE_WHISPER_MODEL")
             .map(PathBuf::from)
             .or_else(|| {
+                #[cfg(target_os = "linux")]
+                {
+                    std::env::var_os("XDG_DATA_HOME")
+                        .map(PathBuf::from)
+                        .or_else(|| std::env::home_dir().map(|h| h.join(".local/share")))
+                        .map(|dir| dir.join("selvedge-cua/whisper-model.bin"))
+                }
+                #[cfg(target_os = "macos")]
                 std::env::home_dir().map(|home| {
                     home.join("Library/Application Support/Selvedge CUA MCP/whisper-model.bin")
                 })
@@ -24,6 +32,7 @@ impl Model {
                 path.display()
             ));
         }
+        whisper_rs::install_logging_hooks();
         let mut parameters = WhisperContextParameters::default();
         parameters.use_gpu(false);
         WhisperContext::new_with_params(&path, parameters)
