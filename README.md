@@ -1,8 +1,23 @@
 # Selvedge CUA MCP
 
-Selvedge runs computer-use scripts against the macOS desktop. It exposes one
-MCP tool, `run({code})`, over stdio. Each call runs an async JavaScript function
-body in embedded QuickJS and returns JSON and any captured PNGs.
+Selvedge runs computer-use scripts on macOS and on Omarchy with Hyprland.
+It exposes one MCP tool, `run({code})`, over stdio. Each call runs an async
+JavaScript function body in embedded QuickJS and returns JSON and any
+captured PNGs.
+
+## Quick start on Omarchy
+
+With the Rust and Rocq2Rust toolchains configured, run `make -C platform/omarchy`.
+Point your MCP client at the absolute path of `target/release/selvedge-cua-mcp`.
+In `run`, start with `return await listWindows({})` to discover windows on all
+workspaces. Use `return await ui.page(args.windowId)` for the selected window.
+
+The server uses AT-SPI, window-only grim capture and local OCR. Applications
+launched by Selvedge can work on a hidden workspace. The optional Hyprland
+plugin sends keys, pointer paths and scroll events to a chosen Wayland
+window while you keep using the foreground app. See the
+[Omarchy guide](platform/omarchy/README.md) for dependencies, plugin loading,
+workspace takeover, PipeWire transcription and isolated desktop tests.
 
 ## Work with a window
 
@@ -56,11 +71,17 @@ Both runs were routed to GPT-6.2-Sol with medium reasoning effort.
 
 ## Build and run
 
-Build on macOS with Xcode Command Line Tools, Rust, and the Rocq 9.2 toolchain
+Both platforms use Rust and the Rocq 9.2 toolchain
 used to build [Rocq2Rust](https://github.com/OpenSourceVerif/Rocq2Rust). Follow
 the compiler's installation instructions, including its MetaRocq overlay, and
 run `make build` in the compiler checkout. The Cargo build expects a sibling
-`rocq2rust` checkout by default. For a different location:
+`rocq2rust` checkout by default. Set `ROCQ2RUST_PLUGIN` for a different
+location. For the Linux build, continue with the
+[Omarchy instructions](platform/omarchy/README.md#build-and-connect).
+
+### Package the macOS app
+
+Install Xcode Command Line Tools and build the app bundle.
 
 ```sh
 export ROCQ2RUST_PLUGIN=/absolute/path/to/rocq2rust/_build/rocq2rust-plugin
@@ -94,7 +115,8 @@ needed at build time.
 
 Install the local Codex plugin to select **Selvedge** from the chat composer's
 @ menu. The plugin registers the same stdio MCP server and launches the
-executable inside the app bundle.
+executable inside the app bundle. On Linux pass the path of the built
+executable in place of the app bundle below.
 
 ```sh
 python3 platform/codex/package-plugin.py \
@@ -111,7 +133,7 @@ When migrating from the direct MCP configuration above, run
 plugin owns the server registration. Reopen the desktop app to refresh
 the plugin list, then type `@Selvedge` in a local Codex chat.
 
-### Enable app audio transcription
+### Enable app audio transcription on macOS
 
 App audio transcription uses a Core Audio process tap on macOS 14.2 or later.
 Build with CMake and libclang available from Xcode. Use the packaged app and
@@ -190,7 +212,7 @@ among the available row and column layouts. Actual token accounting depends
 on the MCP client and model. The observation rejects if required evidence
 cannot fit within the image budget at that detail.
 
-## Automatic background display
+## Automatic background display on macOS
 
 Selvedge can move an otherwise covered window to a temporary extended
 display and direct ordinary new windows from that app to the same display.
@@ -242,7 +264,11 @@ contracts from engineering needs. The executable rules, including
 The Cargo build checks the Rocq
 objects, audits theorem assumptions, and extracts the functions used by the
 Rust adapters. The system clock, image measurements, JavaScript engine,
-and macOS responses are external inputs to those rules.
+and desktop responses are external inputs to those rules.
+
+The [Omarchy acceptance test](platform/omarchy/README.md#verify-in-isolation)
+runs the Linux executable in a private Wayland session. The desktop and
+Locked Use examples below cover macOS.
 
 ```sh
 cargo clippy --workspace --locked -- -D warnings
@@ -270,7 +296,7 @@ Use `--desktop-helpers` to run only the app, menu, selection and paste checks.
 The concurrent capture check overlaps two window observations from the same
 bundled executable, with one MCP process per client.
 
-Mouse and scroll dispatch require macOS window-local event routing. AppKit
+On macOS, mouse and scroll dispatch require window-local event routing. AppKit
 applications can receive it in the background. The routing capability is
 checked before dispatch, and application support for routed events varies.
 Keyboard events are directed to the target process. Accessibility actions

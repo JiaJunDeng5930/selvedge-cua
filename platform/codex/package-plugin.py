@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a local Codex marketplace entry for an installed Selvedge app."""
+"""Build a local Codex marketplace entry for a macOS Selvedge app or a Linux executable."""
 
 import argparse
 import json
@@ -18,7 +18,13 @@ def main():
     parser.add_argument("app", type=Path)
     parser.add_argument("marketplace", type=Path)
     options = parser.parse_args()
-    executable = options.app.resolve() / "Contents/MacOS/selvedge-cua-mcp"
+    path = options.app.resolve()
+    if path.is_file():
+        executable = path
+        desktop = "Hyprland"
+    else:
+        executable = path / "Contents/MacOS/selvedge-cua-mcp"
+        desktop = "macOS"
     if not executable.is_file() or not os.access(executable, os.X_OK):
         parser.error(f"Selvedge app executable is missing or cannot be run: {executable}")
 
@@ -30,12 +36,12 @@ def main():
     copyfile(Path(__file__).resolve().parents[2] / icon, packaged_icon)
     write_json(plugin / ".codex-plugin/plugin.json", {
         "name": "selvedge",
-        "version": "0.1.2",
-        "description": "Observe and automate macOS app windows with Selvedge CUA MCP.",
+        "version": "0.2.0",
+        "description": f"Observe and automate {desktop} app windows with Selvedge CUA MCP.",
         "mcpServers": "./.mcp.json",
         "interface": {
             "displayName": "Selvedge",
-            "shortDescription": "Observe and automate macOS app windows.",
+            "shortDescription": f"Observe and automate {desktop} app windows.",
             "category": "Engineering",
             "capabilities": ["Read", "Write"],
             "composerIcon": icon,
